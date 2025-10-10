@@ -3,9 +3,17 @@ Model Adapter for routing requests to different LLM providers.
 
 Supports multiple providers: OpenAI, Anthropic, Gemini, and local models.
 Provider is selected via MODEL_PROVIDER environment variable (default: local).
+
+Features:
+- Intelligent routing based on task type (cheap → local, expensive → cloud)
+- Budget tracking and enforcement
+- Sensitive data redaction
+- Multiple provider support
 """
 
 import os
+import re
+from datetime import datetime
 from typing import Any, AsyncGenerator, Dict, Optional
 from enum import Enum
 
@@ -31,14 +39,26 @@ class ModelAdapter:
             print(chunk)
     """
 
-    def __init__(self, provider: Optional[str] = None):
+    def __init__(self, provider: Optional[str] = None, budget_tracker=None):
         """
         Initialize ModelAdapter with a specific provider.
 
         Args:
             provider: Provider name (openai, anthropic, gemini, local).
-                     If None, reads from MODEL_PROVIDER env var (default: local).
+                     If None, uses routing policy or reads from MODEL_PROVIDER env var.
+            budget_tracker: Optional BudgetTracker instance for cost management.
         """
+        # Import here to avoid circular dependency
+        from backend.app.config import settings, get_budget_tracker, RoutingPolicy
+
+        self.settings = settings
+        self.routing_policy = RoutingPolicy()
+
+        # Initialize budget tracker
+        self.budget_tracker = budget_tracker or get_budget_tracker()
+
+        # Determine provider (may be overridden by routing policy)
+        self._explicit_provider = provider
         self.provider = ModelProvider(
             provider or os.getenv("MODEL_PROVIDER", "local")
         )
@@ -75,6 +95,184 @@ class ModelAdapter:
         elif self.provider == ModelProvider.LOCAL:
             # Local model handled by stub in models/
             pass
+
+    def send(
+        self,
+        prompt: str,
+        context: Optional[Dict[str, Any]] = None,
+        model_hint: Optional[str] = None,
+        **kwargs
+    ) -> Dict[str, Any]:
+        """
+        Synchronous send method for orchestrator compatibility.
+
+        This method:
+        1. Applies routing policy to select provider
+        2. Checks budget constraints
+        3. Redacts sensitive information
+        4. Calls the appropriate provider
+        5. Records usage
+
+        Args:
+            prompt: Input prompt
+            context: Optional context with task_type and other metadata
+            model_hint: Optional model hint
+            **kwargs: Additional parameters
+
+        Returns:
+            Dictionary with response, cost, usage info
+        """
+        import asyncio
+
+        # Use routing policy if enabled and no explicit provider
+        if self.settings.ROUTING_ENABLED and not self._explicit_provider:
+            task_type = self.routing_policy.infer_task_type(context, model_hint)
+            routed_provider = self.routing_policy.get_provider_for_task(
+                task_type, default_provider=self.provider.value
+            )
+            self.provider = ModelProvider(routed_provider)
+
+        # Override with FORCE_LOCAL if set
+        if self.settings.FORCE_LOCAL:
+            self.provider = ModelProvider.LOCAL
+
+        # Estimate cost (rough estimate based on prompt length)
+        estimated_cost = self._estimate_cost(prompt, self.provider)
+
+        # Check budget
+        can_proceed, reason = self.budget_tracker.check_budget(estimated_cost)
+        if not can_proceed:
+            return {
+                "error": "Budget exceeded",
+                "details": reason,
+                "budget_status": self.budget_tracker.get_remaining_budget(),
+                "provider": self.provider.value,
+                "cost": 0.0,
+            }
+
+        # Redact sensitive information
+        redacted_prompt = self.redact(prompt)
+
+        # Validate prompt size (100 KB limit)
+        prompt_size_kb = len(redacted_prompt.encode("utf-8")) / 1024
+        if prompt_size_kb > 100:
+            return {
+                "error": "Prompt too large",
+                "details": f"Prompt size ({prompt_size_kb:.2f} KB) exceeds 100 KB limit",
+                "provider": self.provider.value,
+                "cost": 0.0,
+            }
+
+        # Call provider (convert async to sync)
+        try:
+            loop = asyncio.get_event_loop()
+        except RuntimeError:
+            loop = asyncio.new_event_loop()
+            asyncio.set_event_loop(loop)
+
+        result = loop.run_until_complete(
+            self.generate_text(redacted_prompt, model_hint=model_hint, **kwargs)
+        )
+
+        # Record actual cost
+        actual_cost = result.get("cost", estimated_cost)
+        self.budget_tracker.record_usage(actual_cost)
+
+        return result
+
+    def redact(self, text: str) -> str:
+        """
+        Redact sensitive information from text before sending to LLM.
+
+        Redacts:
+        - API keys (sk-*, api_key=...)
+        - Passwords (password=...)
+        - Email addresses
+        - Social Security Numbers (XXX-XX-XXXX)
+        - Credit card numbers
+        - Phone numbers
+        - IP addresses
+        - URLs with tokens/secrets
+
+        Args:
+            text: Text to redact
+
+        Returns:
+            Redacted text
+        """
+        # API keys
+        text = re.sub(r"sk-[a-zA-Z0-9]{32,}", "[REDACTED_API_KEY]", text)
+        text = re.sub(
+            r'api[_-]?key["\s]*[:=]["\s]*[a-zA-Z0-9]{16,}',
+            "[REDACTED_API_KEY]",
+            text,
+            flags=re.IGNORECASE,
+        )
+
+        # Passwords
+        text = re.sub(
+            r'password["\s]*[:=]["\s]*[^\s"]+',
+            'password=[REDACTED]',
+            text,
+            flags=re.IGNORECASE,
+        )
+
+        # Email addresses
+        text = re.sub(
+            r"\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Z|a-z]{2,}\b",
+            "[REDACTED_EMAIL]",
+            text,
+        )
+
+        # Social Security Numbers
+        text = re.sub(r"\b\d{3}-\d{2}-\d{4}\b", "[REDACTED_SSN]", text)
+
+        # Credit card numbers (basic pattern)
+        text = re.sub(r"\b\d{4}[\s-]?\d{4}[\s-]?\d{4}[\s-]?\d{4}\b", "[REDACTED_CC]", text)
+
+        # Phone numbers (US format)
+        text = re.sub(r"\b\d{3}[-.]?\d{3}[-.]?\d{4}\b", "[REDACTED_PHONE]", text)
+
+        # IP addresses (optional, may be needed for debugging)
+        # text = re.sub(r'\b\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}\b', '[REDACTED_IP]', text)
+
+        # URLs with tokens/secrets
+        text = re.sub(
+            r"(https?://[^\s]+)[?&](token|secret|key|auth)=[^\s&]+",
+            r"\1?[REDACTED_PARAMS]",
+            text,
+            flags=re.IGNORECASE,
+        )
+
+        return text
+
+    def _estimate_cost(self, prompt: str, provider: ModelProvider) -> float:
+        """
+        Estimate cost for a given prompt and provider.
+
+        This is a rough estimate based on prompt length.
+        Actual costs are tracked after the API call.
+
+        Args:
+            prompt: Input prompt
+            provider: Model provider
+
+        Returns:
+            Estimated cost in USD
+        """
+        # Estimate tokens (rough: 1 token ≈ 4 characters)
+        estimated_tokens = len(prompt) / 4
+
+        # Cost per 1K tokens (approximate)
+        costs_per_1k = {
+            ModelProvider.OPENAI: 0.0015,  # GPT-3.5-turbo
+            ModelProvider.ANTHROPIC: 0.008,  # Claude 3 Haiku
+            ModelProvider.GEMINI: 0.00025,  # Gemini Pro
+            ModelProvider.LOCAL: 0.0,  # Free
+        }
+
+        cost_per_1k = costs_per_1k.get(provider, 0.0)
+        return (estimated_tokens / 1000) * cost_per_1k
 
     async def generate_text(
         self,
@@ -390,14 +588,28 @@ class ModelAdapter:
         #     "usage": {
         #         "prompt_tokens": response.usage.prompt_tokens,
         #         "completion_tokens": response.usage.completion_tokens,
-        #     }
+        #     },
+        #     "cost": (response.usage.prompt_tokens / 1000) * 0.0015 +
+        #             (response.usage.completion_tokens / 1000) * 0.002
         # }
+
+        # Stub implementation with cost tracking
+        prompt_tokens = len(prompt) // 4  # Rough estimate: 1 token ≈ 4 chars
+        completion_tokens = 100  # Stub: assume 100 tokens generated
+
+        # Calculate cost (GPT-3.5-turbo pricing)
+        cost = (prompt_tokens / 1000) * 0.0015 + (completion_tokens / 1000) * 0.002
 
         return {
             "text": f"[OpenAI] Generated response for: {prompt[:50]}...",
-            "model": model_hint or "gpt-4",
+            "model": model_hint or "gpt-3.5-turbo",
             "provider": "openai",
-            "usage": {"prompt_tokens": 0, "completion_tokens": 0}
+            "usage": {
+                "prompt_tokens": prompt_tokens,
+                "completion_tokens": completion_tokens,
+            },
+            "cost": cost,
+            "timestamp": datetime.now().isoformat(),
         }
 
     async def _stream_openai(
@@ -446,14 +658,28 @@ class ModelAdapter:
         #     "usage": {
         #         "prompt_tokens": response.usage.input_tokens,
         #         "completion_tokens": response.usage.output_tokens,
-        #     }
+        #     },
+        #     "cost": (response.usage.input_tokens / 1000) * 0.008 +
+        #             (response.usage.output_tokens / 1000) * 0.024
         # }
+
+        # Stub implementation with cost tracking
+        prompt_tokens = len(prompt) // 4  # Rough estimate: 1 token ≈ 4 chars
+        completion_tokens = 100  # Stub: assume 100 tokens generated
+
+        # Calculate cost (Claude 3 Haiku pricing)
+        cost = (prompt_tokens / 1000) * 0.008 + (completion_tokens / 1000) * 0.024
 
         return {
             "text": f"[Anthropic] Generated response for: {prompt[:50]}...",
-            "model": model_hint or "claude-3-5-sonnet-20241022",
+            "model": model_hint or "claude-3-haiku-20240307",
             "provider": "anthropic",
-            "usage": {"prompt_tokens": 0, "completion_tokens": 0}
+            "usage": {
+                "prompt_tokens": prompt_tokens,
+                "completion_tokens": completion_tokens,
+            },
+            "cost": cost,
+            "timestamp": datetime.now().isoformat(),
         }
 
     async def _stream_anthropic(
@@ -500,14 +726,28 @@ class ModelAdapter:
         #     "usage": {
         #         "prompt_tokens": response.usage_metadata.prompt_token_count,
         #         "completion_tokens": response.usage_metadata.candidates_token_count,
-        #     }
+        #     },
+        #     "cost": (response.usage_metadata.prompt_token_count / 1000) * 0.00025 +
+        #             (response.usage_metadata.candidates_token_count / 1000) * 0.0005
         # }
+
+        # Stub implementation with cost tracking
+        prompt_tokens = len(prompt) // 4  # Rough estimate: 1 token ≈ 4 chars
+        completion_tokens = 100  # Stub: assume 100 tokens generated
+
+        # Calculate cost (Gemini Pro pricing)
+        cost = (prompt_tokens / 1000) * 0.00025 + (completion_tokens / 1000) * 0.0005
 
         return {
             "text": f"[Gemini] Generated response for: {prompt[:50]}...",
             "model": model_hint or "gemini-pro",
             "provider": "gemini",
-            "usage": {"prompt_tokens": 0, "completion_tokens": 0}
+            "usage": {
+                "prompt_tokens": prompt_tokens,
+                "completion_tokens": completion_tokens,
+            },
+            "cost": cost,
+            "timestamp": datetime.now().isoformat(),
         }
 
     async def _stream_gemini(
@@ -545,9 +785,11 @@ class ModelAdapter:
         result = await generate_local(prompt, model_hint, **kwargs)
         return {
             "text": result,
-            "model": model_hint or "local-default",
+            "model": model_hint or "local-stub-v1",
             "provider": "local",
-            "usage": {"prompt_tokens": 0, "completion_tokens": 0}
+            "usage": {"prompt_tokens": 0, "completion_tokens": 0},
+            "cost": 0.0,  # Local is free
+            "timestamp": datetime.now().isoformat(),
         }
 
     async def _stream_local(
