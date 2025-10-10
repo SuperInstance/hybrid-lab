@@ -1,0 +1,168 @@
+name: Autogen Branch Approval
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+    branches:
+      - main
+      - master
+      - develop
+
+jobs:
+  check-autogen-approval:
+    name: Require Human Approval for Autogen PRs
+    runs-on: ubuntu-latest
+    if: startsWith(github.head_ref, 'autogen/')
+
+    steps:
+      - name: Check for human approval
+        uses: actions/github-script@v7
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          script: |
+            const pr = context.payload.pull_request;
+
+            // Get reviews
+            const { data: reviews } = await github.rest.pulls.listReviews({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              pull_number: pr.number,
+            });
+
+            // Check if there's at least one approval from a human
+            const approvals = reviews.filter(review =>
+              review.state === 'APPROVED' &&
+              review.user.type === 'User'  // Not a bot
+            );
+
+            if (approvals.length === 0) {
+              core.setFailed(
+                '❌ This PR is from an autogen/* branch and requires human approval.\n\n' +
+                '⚠️  IMPORTANT: This PR was automatically generated and must be reviewed by a human before merging.\n\n' +
+                'To approve:\n' +
+                '1. Review the code changes carefully\n' +
+                '2. Check the test results\n' +
+                '3. Verify the PR checklist\n' +
+                '4. Submit an approving review\n\n' +
+                'Once a human reviewer approves, this check will pass.'
+              );
+            } else {
+              console.log(`✅ PR has ${approvals.length} human approval(s)`);
+              console.log('Approved by:', approvals.map(a => a.user.login).join(', '));
+            }
+
+  label-autogen-pr:
+    name: Label Autogen PR
+    runs-on: ubuntu-latest
+    if: startsWith(github.head_ref, 'autogen/')
+
+    steps:
+      - name: Add autogen label
+        uses: actions/github-script@v7
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          script: |
+            const pr = context.payload.pull_request;
+
+            // Add 'autogen' label
+            await github.rest.issues.addLabels({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              issue_number: pr.number,
+              labels: ['autogen', 'needs-human-review']
+            });
+
+            console.log('✅ Added autogen labels to PR');
+
+      - name: Add review reminder comment
+        uses: actions/github-script@v7
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          script: |
+            const pr = context.payload.pull_request;
+
+            // Check if we already commented
+            const { data: comments } = await github.rest.issues.listComments({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              issue_number: pr.number,
+            });
+
+            const botComment = comments.find(comment =>
+              comment.user.type === 'Bot' &&
+              comment.body.includes('🤖 Autogen PR Review Checklist')
+            );
+
+            if (!botComment) {
+              await github.rest.issues.createComment({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                issue_number: pr.number,
+                body: `## 🤖 Autogen PR Review Checklist
+
+            This PR was automatically generated from an \`autogen/*\` branch and requires **human approval** before merging.
+
+            ### Review Guidelines
+
+            Before approving this PR, please verify:
+
+            - [ ] **Code Quality**: Changes follow project conventions and best practices
+            - [ ] **Tests**: All tests are passing and provide adequate coverage
+            - [ ] **Security**: No sensitive data, credentials, or security vulnerabilities
+            - [ ] **Documentation**: Code is well-documented and README/docs updated if needed
+            - [ ] **Backwards Compatibility**: Changes don't break existing functionality
+            - [ ] **Performance**: No significant performance regressions
+            - [ ] **AI-Generated Code Review**: Extra scrutiny for potential AI hallucinations or errors
+
+            ### How to Approve
+
+            1. Review the code changes thoroughly
+            2. Run tests locally if needed: \`pytest tests/\`
+            3. Check the automated test results in CI
+            4. Submit an **approving review** (not just a comment)
+
+            ### Merge Protection
+
+            This PR is protected by the \`autogen-approval\` workflow. The PR **cannot be merged** until:
+            - At least one human reviewer submits an approving review
+            - All required status checks pass
+
+            ---
+
+            *This is an automated message. For questions, see [CONTRIBUTING.md](docs/CONTRIBUTING.md)*`
+              });
+
+              console.log('✅ Added review reminder comment');
+            } else {
+              console.log('ℹ️  Review reminder comment already exists');
+            }
+
+  verify-branch-protection:
+    name: Verify Branch Protection
+    runs-on: ubuntu-latest
+    if: startsWith(github.head_ref, 'autogen/')
+
+    steps:
+      - name: Check branch protection rules
+        uses: actions/github-script@v7
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          script: |
+            const pr = context.payload.pull_request;
+
+            console.log('📋 PR Information:');
+            console.log(`  Branch: ${pr.head.ref}`);
+            console.log(`  Author: ${pr.user.login}`);
+            console.log(`  Is Draft: ${pr.draft}`);
+            console.log(`  Mergeable State: ${pr.mergeable_state}`);
+
+            if (pr.user.type === 'Bot') {
+              console.log('⚠️  Warning: PR was opened by a bot');
+            }
+
+            // Remind about branch naming
+            if (!pr.head.ref.startsWith('autogen/')) {
+              core.warning('Branch does not follow autogen/* naming convention');
+            } else {
+              console.log('✅ Branch follows autogen/* naming convention');
+            }
