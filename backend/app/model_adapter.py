@@ -148,26 +148,223 @@ class ModelAdapter:
         payload: Dict[str, Any]
     ) -> Dict[str, Any]:
         """
-        Call a tool/function via the model provider.
+        Call a tool/function (vision, audio, etc.) via the model provider.
+
+        Supported tools:
+            - vision.predict: Fish classification from image
+            - vision.train: Train fish classifier
+            - vision.evaluate: Evaluate model performance
+            - audio.transcribe: Audio to text transcription
+            - audio.diarize: Speaker diarization
+            - audio.features: Extract audio features
 
         Args:
-            tool_name: Name of the tool to invoke.
-            payload: Tool parameters/arguments.
+            tool_name: Name of the tool to invoke (e.g., "vision.predict", "audio.transcribe")
+            payload: Tool parameters/arguments
 
         Returns:
             Dictionary with:
                 - result: Tool execution result
                 - tool_name: Name of the tool called
                 - success: Boolean indicating success
+
+        Example:
+            >>> result = await adapter.call_tool("vision.predict", {"path": "fish.jpg"})
+            >>> print(result["result"]["detections"])
         """
-        # TODO: Implement tool calling for providers that support it
-        # For now, return a stub response
-        return {
-            "result": f"Tool '{tool_name}' called with payload: {payload}",
-            "tool_name": tool_name,
-            "success": True,
-            "provider": self.provider.value
-        }
+        try:
+            # Route to appropriate tool
+            if tool_name.startswith("vision."):
+                return await self._call_vision_tool(tool_name, payload)
+            elif tool_name.startswith("audio."):
+                return await self._call_audio_tool(tool_name, payload)
+            else:
+                return {
+                    "result": None,
+                    "error": f"Unknown tool: {tool_name}",
+                    "tool_name": tool_name,
+                    "success": False,
+                    "provider": self.provider.value
+                }
+        except Exception as e:
+            return {
+                "result": None,
+                "error": str(e),
+                "tool_name": tool_name,
+                "success": False,
+                "provider": self.provider.value
+            }
+
+    async def _call_vision_tool(
+        self,
+        tool_name: str,
+        payload: Dict[str, Any]
+    ) -> Dict[str, Any]:
+        """
+        Route vision tool calls to the vision module.
+
+        Args:
+            tool_name: Vision tool name (vision.predict, vision.train, vision.evaluate)
+            payload: Tool payload
+
+        Returns:
+            Tool execution result
+        """
+        from models.vision import FishClassifier
+
+        classifier = FishClassifier()
+
+        if tool_name == "vision.predict":
+            image_path = payload.get("path") or payload.get("image_path")
+            if not image_path:
+                return {
+                    "result": None,
+                    "error": "Missing 'path' or 'image_path' in payload",
+                    "tool_name": tool_name,
+                    "success": False
+                }
+
+            result = classifier.predict(image_path)
+            return {
+                "result": result,
+                "tool_name": tool_name,
+                "success": "error" not in result,
+                "provider": self.provider.value
+            }
+
+        elif tool_name == "vision.train":
+            dataset_path = payload.get("dataset_path")
+            epochs = payload.get("epochs", 10)
+            batch_size = payload.get("batch_size", 16)
+
+            if not dataset_path:
+                return {
+                    "result": None,
+                    "error": "Missing 'dataset_path' in payload",
+                    "tool_name": tool_name,
+                    "success": False
+                }
+
+            result = classifier.train(dataset_path, epochs=epochs, batch_size=batch_size)
+            return {
+                "result": result,
+                "tool_name": tool_name,
+                "success": result.get("status") == "success",
+                "provider": self.provider.value
+            }
+
+        elif tool_name == "vision.evaluate":
+            test_dataset_path = payload.get("test_dataset_path") or payload.get("dataset_path")
+
+            if not test_dataset_path:
+                return {
+                    "result": None,
+                    "error": "Missing 'test_dataset_path' in payload",
+                    "tool_name": tool_name,
+                    "success": False
+                }
+
+            result = classifier.evaluate(test_dataset_path)
+            return {
+                "result": result,
+                "tool_name": tool_name,
+                "success": result.get("status") == "success",
+                "provider": self.provider.value
+            }
+
+        else:
+            return {
+                "result": None,
+                "error": f"Unknown vision tool: {tool_name}",
+                "tool_name": tool_name,
+                "success": False
+            }
+
+    async def _call_audio_tool(
+        self,
+        tool_name: str,
+        payload: Dict[str, Any]
+    ) -> Dict[str, Any]:
+        """
+        Route audio tool calls to the audio module.
+
+        Args:
+            tool_name: Audio tool name (audio.transcribe, audio.diarize, audio.features)
+            payload: Tool payload
+
+        Returns:
+            Tool execution result
+        """
+        from models import audio
+
+        if tool_name == "audio.transcribe":
+            audio_path = payload.get("path") or payload.get("audio_path")
+            model_hint = payload.get("model_hint", "base")
+            language = payload.get("language")
+
+            if not audio_path:
+                return {
+                    "result": None,
+                    "error": "Missing 'path' or 'audio_path' in payload",
+                    "tool_name": tool_name,
+                    "success": False
+                }
+
+            result = audio.transcribe(audio_path, model_hint=model_hint, language=language)
+            return {
+                "result": result,
+                "tool_name": tool_name,
+                "success": "error" not in result,
+                "provider": self.provider.value
+            }
+
+        elif tool_name == "audio.diarize":
+            audio_path = payload.get("path") or payload.get("audio_path")
+            min_speakers = payload.get("min_speakers", 1)
+            max_speakers = payload.get("max_speakers", 5)
+
+            if not audio_path:
+                return {
+                    "result": None,
+                    "error": "Missing 'path' or 'audio_path' in payload",
+                    "tool_name": tool_name,
+                    "success": False
+                }
+
+            result = audio.diarize(audio_path, min_speakers=min_speakers, max_speakers=max_speakers)
+            return {
+                "result": result,
+                "tool_name": tool_name,
+                "success": "error" not in result,
+                "provider": self.provider.value
+            }
+
+        elif tool_name == "audio.features":
+            audio_path = payload.get("path") or payload.get("audio_path")
+
+            if not audio_path:
+                return {
+                    "result": None,
+                    "error": "Missing 'path' or 'audio_path' in payload",
+                    "tool_name": tool_name,
+                    "success": False
+                }
+
+            result = audio.extract_audio_features(audio_path)
+            return {
+                "result": result,
+                "tool_name": tool_name,
+                "success": "error" not in result,
+                "provider": self.provider.value
+            }
+
+        else:
+            return {
+                "result": None,
+                "error": f"Unknown audio tool: {tool_name}",
+                "tool_name": tool_name,
+                "success": False
+            }
 
     # OpenAI provider implementations
 
