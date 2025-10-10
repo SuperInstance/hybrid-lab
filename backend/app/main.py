@@ -1,8 +1,11 @@
 import os
 import uuid
+import asyncio
+import json
 from typing import Optional
 from fastapi import FastAPI, HTTPException, BackgroundTasks
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 from celery.result import AsyncResult
 
@@ -285,3 +288,84 @@ async def get_stats():
         Statistics about runs (total, by status, etc.)
     """
     return run_store.get_stats()
+
+
+@app.get("/api/v1/runs/{run_id}/stream")
+async def stream_run_status(run_id: str):
+    """
+    Stream run status updates via Server-Sent Events (SSE).
+
+    This endpoint provides real-time updates about run status, including:
+    - Status changes (pending → processing → success/failure)
+    - Log entries as they become available
+    - Final result when complete
+
+    Args:
+        run_id: Run identifier
+
+    Returns:
+        SSE stream with status updates
+
+    Example:
+        const eventSource = new EventSource(`/api/v1/runs/${runId}/stream`);
+        eventSource.onmessage = (event) => {
+            const data = JSON.parse(event.data);
+            console.log(data);
+        };
+    """
+    async def event_generator():
+        """Generate SSE events for run status updates."""
+        run = run_store.get_run(run_id)
+
+        if not run:
+            yield f"data: {json.dumps({'error': 'Run not found', 'run_id': run_id})}\n\n"
+            return
+
+        # Send initial status
+        yield f"data: {json.dumps({'type': 'status', 'status': run['status'], 'run_id': run_id})}\n\n"
+
+        # Poll for updates until run completes
+        max_iterations = 300  # 5 minutes (300 * 1 second)
+        iteration = 0
+
+        while iteration < max_iterations:
+            run = run_store.get_run(run_id)
+
+            if not run:
+                yield f"data: {json.dumps({'type': 'error', 'message': 'Run disappeared'})}\n\n"
+                break
+
+            # Send status update
+            yield f"data: {json.dumps({'type': 'status', 'status': run['status'], 'run_id': run_id})}\n\n"
+
+            # If run has logs in result, stream them
+            if run.get('result') and run['result'].get('logs'):
+                for log in run['result']['logs']:
+                    yield f"data: {json.dumps({'type': 'log', 'message': log})}\n\n"
+
+            # If completed, send final result and close
+            if run['status'] in [RunStatus.SUCCESS, RunStatus.FAILURE]:
+                if run['status'] == RunStatus.SUCCESS:
+                    yield f"data: {json.dumps({'type': 'result', 'data': run['result']})}\n\n"
+                else:
+                    yield f"data: {json.dumps({'type': 'error', 'message': run.get('error', 'Unknown error')})}\n\n"
+
+                yield f"data: {json.dumps({'type': 'complete', 'status': run['status']})}\n\n"
+                break
+
+            # Wait before next poll
+            await asyncio.sleep(1)
+            iteration += 1
+
+        if iteration >= max_iterations:
+            yield f"data: {json.dumps({'type': 'timeout', 'message': 'Stream timeout after 5 minutes'})}\n\n"
+
+    return StreamingResponse(
+        event_generator(),
+        media_type="text/event-stream",
+        headers={
+            "Cache-Control": "no-cache",
+            "Connection": "keep-alive",
+            "X-Accel-Buffering": "no",  # Disable nginx buffering
+        }
+    )

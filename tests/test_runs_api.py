@@ -433,3 +433,101 @@ class TestIntegrationFlow:
         for run_id in run_ids:
             response = client.get(f"/api/v1/runs/{run_id}")
             assert response.status_code == 200
+
+
+class TestStreamEndpoint:
+    """Test the GET /api/v1/runs/{run_id}/stream SSE endpoint."""
+
+    def test_stream_run_not_found(self):
+        """Test streaming for non-existent run."""
+        import json
+        response = client.get("/api/v1/runs/nonexistent/stream")
+
+        assert response.status_code == 200
+        assert response.headers["content-type"] == "text/event-stream; charset=utf-8"
+
+        # Parse SSE events from response text
+        events = []
+        for line in response.text.strip().split("\n"):
+            if line.startswith("data: "):
+                data = json.loads(line[6:])  # Skip "data: " prefix
+                events.append(data)
+
+        assert len(events) > 0
+        assert events[0]["error"] == "Run not found"
+
+    def test_stream_run_success(self):
+        """Test streaming for a successful run."""
+        import json
+
+        # Create a run
+        run_store.create_run("stream-run-1", "task-stream", {"topic": "test"})
+
+        # Update it to success with result
+        result = {
+            "draft": "Test story",
+            "facts": ["fact1", "fact2"],
+            "logs": ["log1", "log2"],
+            "metadata": {"status": "success"}
+        }
+        run_store.update_run_status("stream-run-1", RunStatus.SUCCESS, result=result)
+
+        # Connect to stream
+        response = client.get("/api/v1/runs/stream-run-1/stream")
+
+        assert response.status_code == 200
+
+        # Parse SSE events
+        events = []
+        for line in response.text.strip().split("\n"):
+            if line.startswith("data: "):
+                data = json.loads(line[6:])
+                events.append(data)
+
+        # Verify we got the expected events
+        event_types = [e.get("type") for e in events]
+        assert "status" in event_types
+        assert "result" in event_types
+        assert "complete" in event_types
+
+        # Find result event and verify data
+        result_events = [e for e in events if e.get("type") == "result"]
+        assert len(result_events) > 0
+        assert result_events[0]["data"]["draft"] == "Test story"
+
+    @patch('backend.app.main.asyncio.sleep')
+    def test_stream_run_pending(self, mock_sleep):
+        """Test streaming returns events for pending run that completes."""
+        import json
+
+        # Mock asyncio.sleep to return immediately
+        async def instant_sleep(seconds):
+            # Update run to success after first poll
+            run_store.update_run_status("stream-run-2", RunStatus.SUCCESS, result={
+                "draft": "Quick story",
+                "facts": ["fact"],
+                "logs": ["log"],
+                "metadata": {}
+            })
+
+        mock_sleep.side_effect = instant_sleep
+
+        # Create a pending run
+        run_store.create_run("stream-run-2", "task-stream-2", {"topic": "test"})
+
+        # Start streaming
+        response = client.get("/api/v1/runs/stream-run-2/stream")
+
+        assert response.status_code == 200
+
+        # Parse SSE events
+        events = []
+        for line in response.text.strip().split("\n"):
+            if line.startswith("data: "):
+                data = json.loads(line[6:])
+                events.append(data)
+
+        # Verify we got status transitions
+        event_types = [e.get("type") for e in events]
+        assert "status" in event_types
+        assert "complete" in event_types
