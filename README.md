@@ -17,44 +17,57 @@ This platform combines AutoGen multi-agent orchestration with distributed task p
 - **docs/**: Project documentation
 - **models/**: Model configurations and fine-tuning artifacts
 
-## Next Steps
+## Getting Started
+
+**Important**: All commands should be run from the `hybrid-lab` project root directory.
+
+```bash
+cd ~/agent/hybrid-lab  # or wherever you cloned the repo
+```
+
+### Quick Start with Makefile
 
 1. **Set up environment**
    ```bash
    python -m venv venv
    source venv/bin/activate  # or `venv\Scripts\activate` on Windows
-   pip install -r requirements.txt
+   make install
    ```
 
-2. **Start infrastructure**
+2. **Run backend**
    ```bash
-   cd infra
-   docker-compose up -d
+   make run-backend
+   ```
+   Backend will be available at http://localhost:8000
+
+3. **Run workers** (in another terminal)
+   ```bash
+   make run-worker
    ```
 
-3. **Run backend**
+4. **Run frontend** (in another terminal)
    ```bash
-   cd backend
-   uvicorn app.main:app --reload
+   make run-frontend
+   ```
+   Frontend will be available at http://localhost:3000
+
+5. **Run tests**
+   ```bash
+   make test
    ```
 
-4. **Run workers**
-   ```bash
-   cd workers
-   celery -A tasks worker --loglevel=info
-   ```
+### Alternative: Manual Commands
 
-5. **Run frontend**
-   ```bash
-   cd frontend
-   npm install
-   npm start
-   ```
+- **Backend**: `python -m backend.app`
+- **Workers**: `celery -A workers.tasks worker --loglevel=info`
+- **Tests**: `pytest tests/ -v`
 
-6. **Run tests**
-   ```bash
-   pytest tests/
-   ```
+### Docker Deployment
+
+```bash
+make docker-up    # Start all services
+make docker-down  # Stop all services
+```
 
 ## Configuration
 
