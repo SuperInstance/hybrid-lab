@@ -14,7 +14,7 @@ import asyncio
 import json
 from datetime import datetime
 from typing import Optional
-from fastapi import FastAPI, Depends, HTTPException, WebSocket, WebSocketDisconnect, status
+from fastapi import FastAPI, Depends, HTTPException, WebSocket, WebSocketDisconnect, BackgroundTasks, status
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy.orm import Session as DBSession
 
@@ -130,6 +130,119 @@ class ConnectionManager:
 manager = ConnectionManager()
 
 
+# Background task functions
+
+async def run_planner_for_session(session_id: str, db: DBSession):
+    """
+    Background task to run planner worker for a session.
+
+    Args:
+        session_id: Session UUID
+        db: Database session
+    """
+    from app.adapters.model_adapter import ModelAdapter
+    from prompts.planner_prompt import render_planner_prompt
+
+    try:
+        # Get session
+        session = crud.get_session(db, session_id)
+
+        if not session:
+            await manager.broadcast_log(session_id, "[Planner] Error: Session not found")
+            return
+
+        # Broadcast start
+        await manager.broadcast_status(session_id, "processing", "Starting planner...")
+        await manager.broadcast_log(session_id, f"[Planner] Analyzing task: {session.title}")
+
+        # Update status to processing
+        crud.update_session_status(db, session_id, SessionStatus.PROCESSING)
+
+        # Generate prompt
+        prompt = render_planner_prompt(session)
+        await manager.broadcast_log(session_id, f"[Planner] Generated prompt ({len(prompt)} chars)")
+
+        # Call model adapter
+        adapter = ModelAdapter(provider=session.model_hint or "local")
+        await manager.broadcast_log(session_id, f"[Planner] Calling {adapter.provider} model...")
+
+        response = adapter.send(
+            prompt=prompt,
+            context={
+                "session_id": session_id,
+                "task_type": "planning",
+                "title": session.title,
+                "description": session.description
+            },
+            model_hint=session.model_hint
+        )
+
+        if "error" in response:
+            await manager.broadcast_log(session_id, f"[Planner] Error: {response['error']}")
+            crud.update_session_status(
+                db,
+                session_id,
+                SessionStatus.FAILED,
+                output_json={"error": response["error"]}
+            )
+            await manager.broadcast_status(session_id, "failed", f"Planner failed: {response['error']}")
+            return
+
+        # Parse output
+        plan_text = response.get("text", "")
+        output = {
+            "plan_text": plan_text,
+            "model": response.get("model"),
+            "provider": response.get("provider"),
+            "usage": response.get("usage", {}),
+            "timestamp": response.get("timestamp", datetime.now().isoformat()),
+            "plan_steps": _extract_steps(plan_text),
+            "confidence": 0.8,
+            "rationale": plan_text[:500]
+        }
+
+        # Store result
+        crud.update_session_status(
+            db,
+            session_id,
+            SessionStatus.COMPLETED,
+            output_json=output,
+            actual_cost=response.get("cost", 0.0)
+        )
+
+        # Broadcast completion
+        steps_count = len(output["plan_steps"])
+        await manager.broadcast_log(session_id, f"[Planner] Generated plan with {steps_count} steps")
+        await manager.broadcast_log(session_id, f"[Planner] Cost: ${response.get('cost', 0.0):.4f}")
+        await manager.broadcast_status(session_id, "completed", "Planning complete!")
+
+    except Exception as e:
+        await manager.broadcast_log(session_id, f"[Planner] Exception: {str(e)}")
+        crud.update_session_status(
+            db,
+            session_id,
+            SessionStatus.FAILED,
+            output_json={"error": str(e)}
+        )
+        await manager.broadcast_status(session_id, "failed", f"Planner failed: {str(e)}")
+
+
+def _extract_steps(text: str) -> list[str]:
+    """Extract numbered steps from plan text."""
+    steps = []
+    lines = text.split('\n')
+
+    for line in lines:
+        line = line.strip()
+        # Look for numbered steps
+        if any(line.startswith(f"{i}.") or line.startswith(f"{i})") for i in range(1, 20)):
+            step = line.split('.', 1)[-1].split(')', 1)[-1].strip()
+            if step:
+                steps.append(step)
+
+    return steps if steps else ["Plan generated (see plan_text for details)"]
+
+
 # Endpoints
 
 @app.get("/")
@@ -232,6 +345,7 @@ async def get_session(
 async def approve_session(
     session_id: str,
     request: ApproveRequest,
+    background_tasks: BackgroundTasks,
     db: DBSession = Depends(get_db)
 ):
     """
@@ -263,9 +377,12 @@ async def approve_session(
         f"[System] Session approved and queued for execution"
     )
 
-    # TODO: Enqueue session for executor worker
-    # For now, just log
-    print(f"Session {session_id} approved and ready for execution")
+    # Trigger planner worker in background
+    background_tasks.add_task(
+        run_planner_for_session,
+        session_id,
+        db
+    )
 
     return ApproveResponse(
         session_id=session_id,
