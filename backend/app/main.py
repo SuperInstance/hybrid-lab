@@ -26,7 +26,7 @@ async def root():
 @app.get("/health")
 async def health():
     """Health check endpoint."""
-    return {"status": "healthy", "service": "hybrid-ai-lab"}
+    return {"ok": True}
 
 
 @app.get("/api/v1/runs")

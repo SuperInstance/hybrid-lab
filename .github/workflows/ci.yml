@@ -50,7 +50,11 @@ jobs:
         pip install mypy
         mypy backend/ agents/ workers/ --ignore-missing-imports || true
 
-    - name: Run tests
+    - name: Run backend unit tests
+      run: |
+        pytest tests/test_api.py -v --cov=backend --cov-report=xml --cov-report=term
+
+    - name: Run all tests
       run: |
         pytest tests/ -v --cov=backend --cov=agents --cov=workers --cov-report=xml --cov-report=term
 
