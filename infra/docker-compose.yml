@@ -33,6 +33,7 @@ services:
       - ../backend:/app/backend
       - ../agents:/app/agents
       - ../workers:/app/workers
+      - ../models:/app/models
 
   worker:
     build:
@@ -51,6 +52,26 @@ services:
       - ../backend:/app/backend
       - ../agents:/app/agents
       - ../workers:/app/workers
+      - ../models:/app/models
+
+  beat:
+    build:
+      context: ..
+      dockerfile: infra/Dockerfile
+    container_name: hybrid-lab-beat
+    environment:
+      - REDIS_URL=redis://redis:6379/0
+      - CELERY_BROKER_URL=redis://redis:6379/0
+      - CELERY_RESULT_BACKEND=redis://redis:6379/0
+    depends_on:
+      redis:
+        condition: service_healthy
+    command: celery -A workers.tasks beat --loglevel=info
+    volumes:
+      - ../backend:/app/backend
+      - ../agents:/app/agents
+      - ../workers:/app/workers
+      - ../models:/app/models
 
 volumes:
   redis_data:

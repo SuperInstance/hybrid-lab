@@ -107,3 +107,56 @@ def health_check() -> dict:
         "status": "healthy",
         "worker": "hybrid-lab-worker"
     }
+
+
+@app.task(name='workers.tasks.run_writer_team_task', bind=True)
+def run_writer_team_task(self, input_json: dict) -> dict:
+    """
+    Run the writer team workflow asynchronously.
+
+    This task invokes the two-agent AutoGen workflow (ResearcherAgent + WriterAgent)
+    to research a topic and write a story draft.
+
+    Args:
+        input_json: Task input dictionary with:
+            - topic: str - The topic to research and write about
+            - num_facts: int (optional) - Number of facts to generate (default: 3)
+            - style: str (optional) - Writing style (default: "creative")
+
+    Returns:
+        Result dictionary containing:
+            - draft: str - The story draft
+            - logs: List[str] - Conversation logs
+            - facts: List[str] - Research facts
+            - metadata: Dict - Execution metadata
+
+    Example:
+        task = run_writer_team_task.delay({"topic": "space", "num_facts": 5})
+        result = task.get()  # Wait for completion
+    """
+    try:
+        # Import here to avoid circular dependencies
+        from agents.autogen_adapter import run_writer_team
+
+        # Update task state to indicate processing
+        self.update_state(
+            state='PROCESSING',
+            meta={'status': 'Running writer team workflow'}
+        )
+
+        # Execute the writer team workflow
+        result = run_writer_team(input_json)
+
+        # Add task metadata
+        result['task_id'] = self.request.id
+        result['metadata']['task_status'] = 'SUCCESS'
+
+        return result
+
+    except Exception as e:
+        # Update task state on error
+        self.update_state(
+            state='FAILURE',
+            meta={'error': str(e)}
+        )
+        raise
