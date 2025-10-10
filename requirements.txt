@@ -30,3 +30,16 @@ mypy==1.8.0
 
 # Utilities
 python-dotenv==1.0.0
+
+# Optional: LLM Provider SDKs
+# Uncomment the providers you want to use:
+# openai==1.12.0                # For OpenAI models (GPT-4, GPT-3.5, etc.)
+# anthropic==0.18.1             # For Anthropic models (Claude)
+# google-generativeai==0.3.2    # For Google Gemini models
+
+# Optional: Local Model Inference
+# Uncomment based on your local inference needs:
+# transformers==4.37.2          # For Hugging Face models
+# torch==2.2.0                  # PyTorch for transformers
+# llama-cpp-python==0.2.56      # For GGUF models via llama.cpp
+# onnxruntime==1.17.0           # For ONNX model inference
