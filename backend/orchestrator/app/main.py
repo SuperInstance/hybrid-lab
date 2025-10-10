@@ -13,7 +13,7 @@ Run with: uvicorn app.main:app --reload
 import asyncio
 import json
 from datetime import datetime
-from typing import Optional
+from typing import Optional, Dict
 from fastapi import FastAPI, Depends, HTTPException, WebSocket, WebSocketDisconnect, BackgroundTasks, status
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy.orm import Session as DBSession
@@ -406,6 +406,257 @@ async def run_executor_for_session(session_id: str, db: DBSession):
         await manager.broadcast_status(session_id, "failed", f"Executor failed: {str(e)}")
 
 
+async def run_refinement_for_session(session_id: str, db: DBSession, iteration: int):
+    """
+    Background task to run refinement worker for a session.
+
+    Args:
+        session_id: Session UUID
+        db: Database session
+        iteration: Current refinement iteration number
+    """
+    import os
+    import subprocess
+    import tempfile
+    from app.adapters.model_adapter import ModelAdapter
+    from prompts.executor_prompt import render_patch_refinement_prompt
+
+    try:
+        # Get session
+        session = crud.get_session(db, session_id)
+
+        if not session:
+            await manager.broadcast_log(session_id, "[Refinement] Error: Session not found")
+            return
+
+        # Check executor result
+        if not session.output_json or "executor_result" not in session.output_json:
+            await manager.broadcast_log(session_id, "[Refinement] Error: No executor_result found")
+            return
+
+        executor_result = session.output_json["executor_result"]
+        test_result = executor_result.get("test_result", {})
+
+        # Broadcast start
+        await manager.broadcast_status(session_id, "processing", "Starting refinement...")
+        await manager.broadcast_log(session_id, f"[Refinement] Iteration {iteration}/3")
+        await manager.broadcast_log(session_id, f"[Refinement] Analyzing test failures...")
+
+        # Update status to processing
+        crud.update_session_status(db, session_id, SessionStatus.PROCESSING)
+
+        # [1/4] Extract test failures
+        failures = _extract_test_failures(test_result)
+        await manager.broadcast_log(session_id, f"[Refinement] Extracted {len(failures)} failure(s)")
+
+        # [2/4] Generate refined patches
+        await manager.broadcast_log(session_id, "[Refinement] [1/4] Generating refined patches...")
+
+        prompt = render_patch_refinement_prompt(
+            session,
+            previous_patches=executor_result.get("patches", []),
+            test_failures=failures
+        )
+        await manager.broadcast_log(session_id, f"[Refinement] Generated prompt ({len(prompt)} chars)")
+
+        adapter = ModelAdapter(provider=session.model_hint or "local")
+        await manager.broadcast_log(session_id, f"[Refinement] Calling {adapter.provider} model...")
+
+        response = adapter.send(
+            prompt=prompt,
+            context={
+                "session_id": session_id,
+                "task_type": "refinement",
+                "title": session.title,
+                "iteration": iteration
+            },
+            model_hint=session.model_hint
+        )
+
+        if "error" in response:
+            await manager.broadcast_log(session_id, f"[Refinement] Error: {response['error']}")
+            _record_failed_refinement(db, session, iteration, response["error"])
+            await manager.broadcast_status(session_id, "failed", f"Refinement failed: {response['error']}")
+            return
+
+        # Parse patches
+        patches = _parse_patches_from_response(response.get("text", ""))
+        await manager.broadcast_log(session_id, f"[Refinement] Generated {len(patches)} refined patch(es)")
+
+        # [3/4] Create git sandbox
+        await manager.broadcast_log(session_id, "[Refinement] [2/4] Creating git sandbox...")
+
+        workspace_dir = tempfile.mkdtemp(prefix="refine_ws_")
+        sandbox_path = os.path.join(workspace_dir, f"session_{session_id}_iter{iteration}")
+        os.makedirs(sandbox_path, exist_ok=True)
+
+        # Init git
+        subprocess.run(["git", "init"], cwd=sandbox_path, check=True, capture_output=True)
+        subprocess.run(["git", "config", "user.email", "refinement@hybrid-lab.local"], cwd=sandbox_path, check=True, capture_output=True)
+        subprocess.run(["git", "config", "user.name", "Refinement Worker"], cwd=sandbox_path, check=True, capture_output=True)
+        subprocess.run(["git", "commit", "--allow-empty", "-m", "Initial commit"], cwd=sandbox_path, check=True, capture_output=True)
+        subprocess.run(["git", "checkout", "-b", f"refinement-{session_id[:8]}-iter{iteration}"], cwd=sandbox_path, check=True, capture_output=True)
+
+        await manager.broadcast_log(session_id, f"[Refinement] Sandbox: {sandbox_path}")
+
+        # [4/4] Apply patches
+        await manager.broadcast_log(session_id, "[Refinement] [3/4] Applying refined patches...")
+
+        applied_count = 0
+        for patch in patches:
+            file_path = patch["file_path"]
+            content = patch["content"]
+
+            # Create parent dirs
+            full_path = os.path.join(sandbox_path, file_path)
+            os.makedirs(os.path.dirname(full_path), exist_ok=True)
+
+            # Write file
+            with open(full_path, 'w') as f:
+                f.write(content)
+
+            # Git add
+            subprocess.run(["git", "add", file_path], cwd=sandbox_path, check=True, capture_output=True)
+            applied_count += 1
+
+        if applied_count > 0:
+            subprocess.run(["git", "commit", "-m", f"Refinement iteration {iteration}: Apply {applied_count} patch(es)"], cwd=sandbox_path, check=True, capture_output=True)
+
+        await manager.broadcast_log(session_id, f"[Refinement] Applied {applied_count} refined patch(es)")
+
+        # Run tests
+        await manager.broadcast_log(session_id, "[Refinement] [4/4] Running tests...")
+
+        new_test_result = {"status": "skipped", "passed": 0, "failed": 0}
+
+        pytest_path = os.path.join(sandbox_path, "tests")
+        if os.path.exists(pytest_path):
+            try:
+                result = subprocess.run(
+                    ["pytest", "tests", "-v", "--tb=short"],
+                    cwd=sandbox_path,
+                    capture_output=True,
+                    text=True,
+                    timeout=60
+                )
+
+                passed = result.stdout.count(" PASSED")
+                failed = result.stdout.count(" FAILED")
+
+                new_test_result = {
+                    "status": "passed" if result.returncode == 0 else "failed",
+                    "passed": passed,
+                    "failed": failed,
+                    "output": result.stdout[-1000:],
+                    "returncode": result.returncode
+                }
+
+            except subprocess.TimeoutExpired:
+                new_test_result = {"status": "timeout", "passed": 0, "failed": 0}
+            except Exception as e:
+                new_test_result = {"status": "error", "message": str(e), "passed": 0, "failed": 0}
+        else:
+            await manager.broadcast_log(session_id, "[Refinement] No tests directory found, skipping tests")
+
+        await manager.broadcast_log(session_id, f"[Refinement] Tests: {new_test_result['status']}")
+        await manager.broadcast_log(session_id, f"[Refinement] Passed: {new_test_result.get('passed', 0)}, Failed: {new_test_result.get('failed', 0)}")
+
+        # Store refinement iteration
+        _record_refinement_iteration(db, session, iteration, patches, new_test_result, sandbox_path, failures)
+
+        # Update final status
+        if new_test_result["status"] in ["passed", "skipped"]:
+            crud.update_session_status(db, session_id, SessionStatus.COMPLETED)
+            await manager.broadcast_log(session_id, f"[Refinement] Refinement successful!")
+            await manager.broadcast_status(session_id, "completed", "Refinement succeeded!")
+        else:
+            crud.update_session_status(db, session_id, SessionStatus.FAILED)
+            await manager.broadcast_log(session_id, f"[Refinement] Still has failures, may need more iterations")
+            await manager.broadcast_status(session_id, "failed", "Refinement failed, more iterations may be needed")
+
+    except Exception as e:
+        await manager.broadcast_log(session_id, f"[Refinement] Exception: {str(e)}")
+        _record_failed_refinement(db, session, iteration, str(e))
+        await manager.broadcast_status(session_id, "failed", f"Refinement failed: {str(e)}")
+
+
+def _extract_test_failures(test_result: Dict) -> list[str]:
+    """Extract failure messages from test result."""
+    failures = []
+    output = test_result.get("output", "")
+
+    # Parse pytest output for failures
+    lines = output.split('\n')
+    collecting_failure = False
+    current_failure = []
+
+    for line in lines:
+        # Detect FAILED line
+        if " FAILED " in line:
+            if current_failure:
+                failures.append('\n'.join(current_failure))
+            current_failure = [line]
+            collecting_failure = True
+
+        # Collect failure details
+        elif collecting_failure:
+            if line.strip().startswith("___") or line.strip().startswith("==="):
+                # End of failure block
+                if current_failure:
+                    failures.append('\n'.join(current_failure))
+                current_failure = []
+                collecting_failure = False
+            else:
+                current_failure.append(line)
+
+    # Add last failure
+    if current_failure:
+        failures.append('\n'.join(current_failure))
+
+    # If no structured failures found, return generic message
+    if not failures:
+        failures = [f"Tests failed with {test_result.get('failed', 0)} failure(s). See test output for details."]
+
+    return failures
+
+
+def _record_refinement_iteration(db, session, iteration: int, patches: list[dict], test_result: dict, sandbox_path: str, failures: list[str]):
+    """Record refinement iteration in session.output_json."""
+    output = session.output_json or {}
+
+    if "refinement_iterations" not in output:
+        output["refinement_iterations"] = []
+
+    output["refinement_iterations"].append({
+        "iteration": iteration,
+        "patches": patches,
+        "test_result": test_result,
+        "sandbox_path": sandbox_path,
+        "previous_failures": failures,
+        "timestamp": datetime.now().isoformat()
+    })
+
+    session.output_json = output
+    db.commit()
+
+
+def _record_failed_refinement(db, session, iteration: int, error: str):
+    """Record failed refinement attempt."""
+    output = session.output_json or {}
+
+    if "refinement_iterations" not in output:
+        output["refinement_iterations"] = []
+
+    output["refinement_iterations"].append({
+        "iteration": iteration,
+        "error": error,
+        "timestamp": datetime.now().isoformat()
+    })
+
+    session.output_json = output
+    crud.update_session_status(db, str(session.id), SessionStatus.FAILED, output_json=output)
+
+
 def _parse_patches_from_response(text: str) -> list[dict]:
     """Extract patches from LLM response."""
     patches = []
@@ -662,6 +913,75 @@ async def execute_session(
         "session_id": session_id,
         "status": "executing",
         "message": "Executor worker started"
+    }
+
+
+@app.post("/session/{session_id}/refine")
+async def refine_session(
+    session_id: str,
+    background_tasks: BackgroundTasks,
+    db: DBSession = Depends(get_db)
+):
+    """
+    Refine a failed executor session.
+
+    Analyzes test failures and generates improved patches.
+    Can be called multiple times for iterative refinement.
+    """
+    session = crud.get_session(db, session_id)
+
+    if not session:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Session {session_id} not found"
+        )
+
+    # Check if executor completed with failures
+    if not session.output_json or "executor_result" not in session.output_json:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Session has no executor_result - executor may not have run"
+        )
+
+    executor_result = session.output_json["executor_result"]
+    test_result = executor_result.get("test_result", {})
+
+    if test_result.get("status") != "failed":
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Test status is '{test_result.get('status')}', refinement only works on 'failed' status"
+        )
+
+    # Check iteration limit
+    refinement_iterations = session.output_json.get("refinement_iterations", [])
+    max_iterations = 3  # TODO: Make configurable
+
+    if len(refinement_iterations) >= max_iterations:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Session has already been refined {len(refinement_iterations)} times (max: {max_iterations})"
+        )
+
+    # Broadcast refinement start
+    await manager.broadcast_log(
+        session_id,
+        f"[System] Refinement triggered (iteration {len(refinement_iterations) + 1}/{max_iterations})..."
+    )
+
+    # Trigger refinement worker in background
+    background_tasks.add_task(
+        run_refinement_for_session,
+        session_id,
+        db,
+        len(refinement_iterations) + 1
+    )
+
+    return {
+        "session_id": session_id,
+        "status": "refining",
+        "iteration": len(refinement_iterations) + 1,
+        "max_iterations": max_iterations,
+        "message": "Refinement worker started"
     }
 
 
