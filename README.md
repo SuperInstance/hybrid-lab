@@ -1,81 +1,55 @@
-# Hybrid AI Lab
+# hybrid-lab
 
-A modular AI lab for orchestrating multi-agent workflows with hybrid compute capabilities.
+> A slice-of-life artifact from the SuperInstance era: a modular AI
+> orchestration platform (AutoGen + FastAPI + Celery + React) for running,
+> watching, and shipping multi-agent writer teams.
 
-## Project Purpose
+**What this is:** A self-contained snapshot of a working hybrid AI lab we
+actually ran. Planner → Executor → Refinement workers, a runs API with SSE
+streaming, an autogen PR flow, a budget-aware model router, and a React
+frontend to watch it all happen.
 
-This platform combines AutoGen multi-agent orchestration with distributed task processing (Celery/Redis), a FastAPI backend, and a React frontend to enable complex AI workflows with flexible deployment options.
+**What it isn't:** Maintained. We're not running this anymore. The shapes are
+still useful — see `STATUS.md` for the salvageable primitives and the
+historical context.
 
-## Architecture
-
-- **backend/**: FastAPI REST API for managing runs and agents
-- **agents/**: AutoGen adapter and agent team configurations
-- **workers/**: Celery task workers for distributed processing
-- **frontend/**: React web interface for starting and monitoring runs
-- **infra/**: Docker and Kubernetes deployment configurations
-- **tests/**: Unit and integration tests
-- **docs/**: Project documentation
-- **models/**: Model configurations and fine-tuning artifacts
-
-## Getting Started
-
-**Important**: All commands should be run from the `hybrid-lab` project root directory.
+## Quick start
 
 ```bash
-cd ~/agent/hybrid-lab  # or wherever you cloned the repo
+make install        # Python venv + deps + pre-commit
+make run-backend    # FastAPI on :8000
+make run-worker     # Celery worker (separate terminal)
+make run-frontend   # React UI on :3000 (separate terminal)
 ```
 
-### Quick Start with Makefile
+A compose file at `backend/orchestrator/compose/docker-compose.yml` brings up
+Postgres + Redis + the API if you want the whole stack in one shot.
 
-1. **Set up environment**
-   ```bash
-   python -m venv venv
-   source venv/bin/activate  # or `venv\Scripts\activate` on Windows
-   make install
-   ```
+## How to get the big pieces
 
-2. **Run backend**
-   ```bash
-   make run-backend
-   ```
-   Backend will be available at http://localhost:8000
+This repo does **not** bundle model weights. Set `OPENAI_API_KEY` /
+`ANTHROPIC_API_KEY` in your `.env` (see `.env.example`). The agents call
+out to hosted models; local-mode needs a separate model server.
 
-3. **Run workers** (in another terminal)
-   ```bash
-   make run-worker
-   ```
+## Reading order
 
-4. **Run frontend** (in another terminal)
-   ```bash
-   make run-frontend
-   ```
-   Frontend will be available at http://localhost:3000
+1. `STATUS.md` — slice-of-life notes, what was good, what we kept, what's
+   worth stealing.
+2. `README.original.md` — the original project README, preserved verbatim.
+3. `docs/` — design notes from the time (`API.md`, `AUDIT.md`,
+   `IMPROVEMENTS.md`, `INDEX.md`).
 
-5. **Run tests**
-   ```bash
-   make test
-   ```
+## License
 
-### Alternative: Manual Commands
+MIT. See `LICENSE`.
 
-- **Backend**: `python -m backend.app`
-- **Workers**: `celery -A workers.tasks worker --loglevel=info`
-- **Tests**: `pytest tests/ -v`
+## Pointers
 
-### Docker Deployment
+- `SuperInstance/hybrid-lab` — this repo
+- `SuperInstance/multiagent-project-archive` — a sibling agent-system we
+  archived the same week
+- `SuperInstance/circuit-breaker-archive` — separate fault-tolerance lib
+  the team was exploring alongside this
 
-```bash
-make docker-up    # Start all services
-make docker-down  # Stop all services
-```
-
-## Configuration
-
-- Backend API: http://localhost:8000
-- Frontend: http://localhost:3000
-- Redis: localhost:6379
-- API Documentation: http://localhost:8000/docs
-
-## Contributing
-
-See [docs/CONTRIBUTING.md](docs/CONTRIBUTING.md) for development guidelines.
+Take this, fork it, evolve it. No attribution required. We'd love to hear
+what you build, but you owe us nothing.

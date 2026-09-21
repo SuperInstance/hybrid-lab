@@ -2,12 +2,18 @@ import os
 import uuid
 import asyncio
 import json
+from datetime import datetime
 from typing import Optional
-from fastapi import FastAPI, HTTPException, BackgroundTasks
+from fastapi import FastAPI, HTTPException, BackgroundTasks, Request, status
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import StreamingResponse
-from pydantic import BaseModel, Field
+from fastapi.responses import StreamingResponse, JSONResponse
+from pydantic import BaseModel, Field, ValidationError
 from celery.result import AsyncResult
+import time
+from collections import defaultdict
+from typing import DefaultDict
+
+from backend.app.config import settings
 
 app = FastAPI(
     title="Hybrid AI Lab API",
@@ -15,14 +21,81 @@ app = FastAPI(
     version="0.1.0"
 )
 
-# Configure CORS for frontend
+# Configure CORS from settings
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:3000"],
+    allow_origins=settings.CORS_ORIGINS,
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+
+# Simple in-memory rate limiter (use Redis in production)
+class RateLimiter:
+    """
+    Simple in-memory rate limiter.
+
+    For production, use Redis-based rate limiting with sliding window.
+    """
+
+    def __init__(self, requests_per_minute: int = 60):
+        self.requests_per_minute = requests_per_minute
+        self.requests: DefaultDict[str, list] = defaultdict(list)
+
+    def is_allowed(self, client_id: str) -> bool:
+        """Check if request is allowed for client."""
+        now = time.time()
+        minute_ago = now - 60
+
+        # Clean old requests
+        self.requests[client_id] = [
+            req_time for req_time in self.requests[client_id]
+            if req_time > minute_ago
+        ]
+
+        # Check rate
+        if len(self.requests[client_id]) >= self.requests_per_minute:
+            return False
+
+        self.requests[client_id].append(now)
+        return True
+
+
+# Use higher limit for testing/development
+rate_limiter = RateLimiter(requests_per_minute=1000)
+
+
+@app.middleware("http")
+async def rate_limit_middleware(request: Request, call_next):
+    """Rate limiting middleware."""
+    # Skip rate limiting for health check
+    if request.url.path == "/health":
+        return await call_next(request)
+
+    # Get client identifier (IP address)
+    client_ip = request.client.host if request.client else "unknown"
+
+    if not rate_limiter.is_allowed(client_ip):
+        return JSONResponse(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            content={
+                "detail": "Rate limit exceeded. Please try again later.",
+                "retry_after": 60
+            }
+        )
+
+    response = await call_next(request)
+    return response
+
+
+@app.exception_handler(ValidationError)
+async def validation_exception_handler(request: Request, exc: ValidationError):
+    """Handle Pydantic validation errors."""
+    return JSONResponse(
+        status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+        content={"detail": exc.errors()}
+    )
 
 # Import Celery app and run store
 try:
@@ -58,10 +131,31 @@ class RunStatusResponse(BaseModel):
     input: dict
     result: Optional[dict] = None
     error: Optional[str] = None
+    feedback: Optional[list] = []
+    revisions: Optional[list] = []
+    parent_run_id: Optional[str] = None
     created_at: str
     updated_at: str
     started_at: Optional[str] = None
     completed_at: Optional[str] = None
+
+
+class FeedbackInput(BaseModel):
+    """Input model for submitting feedback on a run."""
+    rating: Optional[int] = Field(None, description="Rating from 1-5", ge=1, le=5)
+    comments: Optional[str] = Field(None, description="Textual feedback comments")
+    issues: Optional[list[str]] = Field(None, description="List of specific issues found")
+    suggestions: Optional[list[str]] = Field(None, description="List of improvement suggestions")
+    revision_requested: bool = Field(False, description="Whether to trigger a revision")
+    revision_instructions: Optional[str] = Field(None, description="Instructions for revision")
+
+
+class FeedbackResponse(BaseModel):
+    """Response model for feedback submission."""
+    run_id: str
+    message: str
+    feedback_added: bool
+    revision_run_id: Optional[str] = None
 
 
 # Background task to update run status from Celery
@@ -167,7 +261,7 @@ async def create_run(
     run_id = f"run-{uuid.uuid4().hex[:12]}"
 
     # Prepare task input
-    task_input = run_input.dict()
+    task_input = run_input.model_dump()
 
     # Enqueue Celery task
     task = run_writer_team_task.delay(task_input)
@@ -368,4 +462,140 @@ async def stream_run_status(run_id: str):
             "Connection": "keep-alive",
             "X-Accel-Buffering": "no",  # Disable nginx buffering
         }
+    )
+
+
+@app.post("/api/v1/runs/{run_id}/feedback", response_model=FeedbackResponse)
+async def submit_feedback(
+    run_id: str,
+    feedback: FeedbackInput,
+    background_tasks: BackgroundTasks
+):
+    """
+    Submit feedback for a run and optionally trigger a revision.
+
+    This endpoint allows users to provide structured feedback on run results:
+    - Rate the output (1-5 stars)
+    - Provide textual comments
+    - List specific issues
+    - Suggest improvements
+    - Request a revision with instructions
+
+    If revision_requested=True, a new run will be created with the original
+    input plus the feedback/instructions, allowing the WriterAgent to revise
+    the output based on user feedback.
+
+    Args:
+        run_id: Run identifier
+        feedback: Structured feedback data
+
+    Returns:
+        Feedback submission confirmation with optional revision run ID
+
+    Example:
+        POST /api/v1/runs/run-abc123/feedback
+        {
+            "rating": 3,
+            "comments": "Good start but needs more detail",
+            "issues": ["Too brief", "Missing examples"],
+            "suggestions": ["Add more concrete examples", "Expand on key points"],
+            "revision_requested": true,
+            "revision_instructions": "Please expand the article with more examples and details"
+        }
+    """
+    # Check if run exists
+    run = run_store.get_run(run_id)
+    if not run:
+        raise HTTPException(
+            status_code=404,
+            detail=f"Run {run_id} not found"
+        )
+
+    # Only allow feedback on completed runs
+    if run["status"] != RunStatus.SUCCESS:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Can only provide feedback on successfully completed runs. Current status: {run['status']}"
+        )
+
+    # Prepare feedback data
+    feedback_data = feedback.model_dump()
+    feedback_data["timestamp"] = datetime.utcnow().isoformat()
+
+    # Add feedback to run
+    success = run_store.add_feedback(run_id, feedback_data)
+    if not success:
+        raise HTTPException(
+            status_code=500,
+            detail="Failed to add feedback"
+        )
+
+    revision_run_id = None
+
+    # If revision requested, create a new run with feedback context
+    if feedback.revision_requested:
+        # Prepare revision input
+        original_input = run["input"]
+        revision_input = original_input.copy()
+
+        # Add feedback context to the input
+        revision_context = {
+            "is_revision": True,
+            "original_run_id": run_id,
+            "original_draft": run["result"].get("draft") if run.get("result") else None,
+            "feedback": {
+                "rating": feedback.rating,
+                "comments": feedback.comments,
+                "issues": feedback.issues,
+                "suggestions": feedback.suggestions,
+                "revision_instructions": feedback.revision_instructions
+            }
+        }
+
+        # For now, add revision instructions to the topic
+        if feedback.revision_instructions:
+            revision_input["topic"] = f"{original_input['topic']} (Revision: {feedback.revision_instructions})"
+
+        # Create revision run
+        revision_run_id = f"run-{uuid.uuid4().hex[:12]}"
+
+        if CELERY_AVAILABLE:
+            # Enqueue Celery task for revision
+            task = run_writer_team_task.delay(revision_input)
+
+            # Store revision run
+            run_store.create_run(
+                run_id=revision_run_id,
+                task_id=task.id,
+                input_data=revision_input
+            )
+
+            # Link revision to parent
+            run_store.add_revision(run_id, revision_run_id)
+
+            # Schedule background task to update status
+            background_tasks.add_task(update_run_status_from_celery, revision_run_id, task.id)
+        else:
+            # Create placeholder revision run (Celery not available)
+            run_store.create_run(
+                run_id=revision_run_id,
+                task_id="no-celery",
+                input_data=revision_input
+            )
+            run_store.add_revision(run_id, revision_run_id)
+            run_store.update_run_status(
+                revision_run_id,
+                RunStatus.FAILURE,
+                error="Celery not available for revision"
+            )
+
+    message = "Feedback submitted successfully"
+    if revision_run_id:
+        message += f". Revision run created: {revision_run_id}"
+
+    return FeedbackResponse(
+        run_id=run_id,
+        message=message,
+        feedback_added=True,
+        revision_run_id=revision_run_id
     )

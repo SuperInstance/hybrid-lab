@@ -64,6 +64,9 @@ class RunStore:
             "input": input_data,
             "result": None,
             "error": None,
+            "feedback": [],  # List of feedback entries
+            "revisions": [],  # List of revision run IDs
+            "parent_run_id": None,  # ID of parent run (if this is a revision)
             "created_at": datetime.utcnow().isoformat(),
             "updated_at": datetime.utcnow().isoformat(),
             "started_at": None,
@@ -166,6 +169,70 @@ class RunStore:
         count = len(self._runs)
         self._runs.clear()
         return count
+
+    def add_feedback(
+        self,
+        run_id: str,
+        feedback_data: Dict[str, Any]
+    ) -> bool:
+        """
+        Add feedback to a run.
+
+        Args:
+            run_id: Run identifier.
+            feedback_data: Feedback data with timestamp.
+
+        Returns:
+            True if added successfully, False if run not found.
+        """
+        run = self._runs.get(run_id)
+        if not run:
+            return False
+
+        # Add timestamp if not present
+        if "timestamp" not in feedback_data:
+            feedback_data["timestamp"] = datetime.utcnow().isoformat()
+
+        # Initialize feedback list if not present (for backward compatibility)
+        if "feedback" not in run:
+            run["feedback"] = []
+
+        run["feedback"].append(feedback_data)
+        run["updated_at"] = datetime.utcnow().isoformat()
+        return True
+
+    def add_revision(
+        self,
+        parent_run_id: str,
+        revision_run_id: str
+    ) -> bool:
+        """
+        Link a revision run to its parent run.
+
+        Args:
+            parent_run_id: ID of the original run.
+            revision_run_id: ID of the revision run.
+
+        Returns:
+            True if linked successfully, False if parent not found.
+        """
+        parent_run = self._runs.get(parent_run_id)
+        if not parent_run:
+            return False
+
+        # Initialize revisions list if not present (for backward compatibility)
+        if "revisions" not in parent_run:
+            parent_run["revisions"] = []
+
+        parent_run["revisions"].append(revision_run_id)
+        parent_run["updated_at"] = datetime.utcnow().isoformat()
+
+        # Set parent_run_id on revision
+        revision_run = self._runs.get(revision_run_id)
+        if revision_run:
+            revision_run["parent_run_id"] = parent_run_id
+
+        return True
 
     def get_stats(self) -> Dict[str, Any]:
         """

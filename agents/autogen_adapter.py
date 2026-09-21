@@ -9,13 +9,30 @@ import os
 import json
 from typing import Any, Dict, List, Optional
 
+from agents.utils import (
+    TaskInput,
+    LogEntry,
+    FactList,
+    extract_task_parameters,
+    create_log_entry,
+    generate_simulated_facts,
+    build_story_draft,
+    build_execution_metadata,
+    build_result_dict,
+)
+
 # TODO: Uncomment when using real LLM providers
 # import autogen
 
 
-def initialize_agent_team(
-    team_config: Dict[str, Any]
-) -> Dict[str, Any]:
+# Type aliases
+TeamConfig = Dict[str, Any]
+TeamId = str
+TaskContext = Optional[Dict[str, Any]]
+TeamStatus = Dict[str, Any]
+
+
+def initialize_agent_team(team_config: TeamConfig) -> Dict[str, Any]:
     """
     Initialize an AutoGen agent team based on configuration.
 
@@ -42,9 +59,9 @@ def initialize_agent_team(
 
 
 def invoke_agent_team(
-    team_id: str,
+    team_id: TeamId,
     task: str,
-    context: Optional[Dict[str, Any]] = None
+    context: TaskContext = None
 ) -> Dict[str, Any]:
     """
     Invoke an AutoGen team to execute a task.
@@ -74,7 +91,7 @@ def invoke_agent_team(
     }
 
 
-def get_team_status(team_id: str) -> Dict[str, Any]:
+def get_team_status(team_id: TeamId) -> TeamStatus:
     """
     Get the current status of an agent team.
 
@@ -92,7 +109,7 @@ def get_team_status(team_id: str) -> Dict[str, Any]:
     }
 
 
-def terminate_agent_team(team_id: str) -> bool:
+def terminate_agent_team(team_id: TeamId) -> bool:
     """
     Terminate an agent team and clean up resources.
 
@@ -107,7 +124,99 @@ def terminate_agent_team(team_id: str) -> bool:
     return True
 
 
-def run_writer_team(task_input: Dict[str, Any]) -> Dict[str, Any]:
+def _simulate_researcher_agent(
+    topic: str,
+    num_facts: int,
+    logs: List[LogEntry]
+) -> FactList:
+    """
+    Simulate the ResearcherAgent's work.
+
+    This is a stub implementation used when real LLM providers are not available.
+
+    Args:
+        topic: Research topic
+        num_facts: Number of facts to generate
+        logs: Log list to append messages to
+
+    Returns:
+        List of simulated research facts
+    """
+    logs.append(create_log_entry("ResearcherAgent", f"Starting research on '{topic}'..."))
+    facts = generate_simulated_facts(topic, num_facts)
+    logs.append(create_log_entry(
+        "ResearcherAgent",
+        f"Research complete. Found {len(facts)} facts."
+    ))
+    return facts
+
+
+def _simulate_writer_agent(
+    topic: str,
+    facts: FactList,
+    style: str,
+    logs: List[LogEntry]
+) -> str:
+    """
+    Simulate the WriterAgent's work.
+
+    This is a stub implementation used when real LLM providers are not available.
+
+    Args:
+        topic: Story topic
+        facts: Research facts to incorporate
+        style: Writing style
+        logs: Log list to append messages to
+
+    Returns:
+        Story draft string
+    """
+    logs.append(create_log_entry(
+        "WriterAgent",
+        f"Received {len(facts)} facts. Writing {style} story..."
+    ))
+    draft = build_story_draft(topic, facts, style)
+    logs.append(create_log_entry("WriterAgent", "Story draft completed."))
+    return draft
+
+
+def _run_writer_team_stub(
+    topic: str,
+    num_facts: int,
+    style: str
+) -> Dict[str, Any]:
+    """
+    Run writer team using stub implementation.
+
+    This simulates the agent conversation flow without requiring LLM providers.
+
+    Args:
+        topic: Topic to research and write about
+        num_facts: Number of facts to generate
+        style: Writing style
+
+    Returns:
+        Result dictionary with draft, logs, facts, and metadata
+    """
+    logs: List[LogEntry] = []
+    logs.append(create_log_entry("System", f"Initializing writer team for topic: {topic}"))
+
+    # Simulate ResearcherAgent
+    facts = _simulate_researcher_agent(topic, num_facts, logs)
+
+    # Simulate WriterAgent
+    draft = _simulate_writer_agent(topic, facts, style, logs)
+
+    logs.append(create_log_entry("System", "Writer team execution complete."))
+
+    # Build metadata
+    metadata = build_execution_metadata(topic, num_facts, style)
+
+    # Build result
+    return build_result_dict(draft, logs, facts, metadata)
+
+
+def run_writer_team(task_input: TaskInput) -> Dict[str, Any]:
     """
     Run a two-agent AutoGen workflow: ResearcherAgent -> WriterAgent.
 
@@ -139,75 +248,42 @@ def run_writer_team(task_input: Dict[str, Any]) -> Dict[str, Any]:
     TODO: To use real AutoGen with LLM providers:
     1. Set environment variable: OPENAI_API_KEY or ANTHROPIC_API_KEY
     2. Uncomment the autogen import at the top
-    3. Uncomment the real implementation below
-    4. Comment out the stub implementation
+    3. Uncomment the real implementation in _run_writer_team_real()
+    4. Replace return statement to use _run_writer_team_real()
     """
+    # Extract parameters
+    topic, num_facts, style = extract_task_parameters(task_input)
 
-    topic = task_input.get("topic", "technology")
-    num_facts = task_input.get("num_facts", 3)
-    style = task_input.get("style", "creative")
+    # Use stub implementation
+    return _run_writer_team_stub(topic, num_facts, style)
 
-    logs = []
+    # TODO: Uncomment to use real AutoGen implementation
+    # return _run_writer_team_real(topic, num_facts, style)
 
-    # === STUB IMPLEMENTATION (Replace with real AutoGen) ===
-    # This stub simulates the agent conversation flow
 
-    logs.append(f"[System] Initializing writer team for topic: {topic}")
+# === REAL AUTOGEN IMPLEMENTATION ===
+# TODO: Uncomment and configure when ready to use real LLMs
 
-    # Simulate ResearcherAgent
-    logs.append(f"[ResearcherAgent] Starting research on '{topic}'...")
-    simulated_facts = [
-        f"Fact 1: {topic.title()} has been a subject of intense study for decades.",
-        f"Fact 2: Recent breakthroughs in {topic} have revolutionized the field.",
-        f"Fact 3: Experts predict {topic} will continue to evolve rapidly.",
-    ]
+def _run_writer_team_real(
+    topic: str,
+    num_facts: int,
+    style: str
+) -> Dict[str, Any]:
+    """
+    Run writer team using real AutoGen agents with LLM providers.
 
-    if num_facts > 3:
-        for i in range(4, num_facts + 1):
-            simulated_facts.append(
-                f"Fact {i}: Additional research findings about {topic}."
-            )
+    This implementation uses actual LLM API calls through AutoGen.
 
-    facts = simulated_facts[:num_facts]
-    logs.append(f"[ResearcherAgent] Research complete. Found {len(facts)} facts.")
+    Args:
+        topic: Topic to research and write about
+        num_facts: Number of facts to generate
+        style: Writing style
 
-    # Simulate WriterAgent
-    logs.append(f"[WriterAgent] Received {len(facts)} facts. Writing {style} story...")
+    Returns:
+        Result dictionary with draft, logs, facts, and metadata
 
-    draft = f"# A Story About {topic.title()}\n\n"
-    draft += f"In the world of {topic}, mysteries abound. "
-
-    for i, fact in enumerate(facts, 1):
-        if i == 1:
-            draft += f"{fact.split(': ')[1]} "
-        elif i == len(facts):
-            draft += f"Most importantly, {fact.split(': ')[1].lower()} "
-        else:
-            draft += f"Furthermore, {fact.split(': ')[1].lower()} "
-
-    draft += f"\n\nThis {style} tale reminds us that {topic} continues to captivate "
-    draft += "our imagination and push the boundaries of what's possible."
-
-    logs.append("[WriterAgent] Story draft completed.")
-    logs.append("[System] Writer team execution complete.")
-
-    result = {
-        "draft": draft,
-        "logs": logs,
-        "facts": facts,
-        "metadata": {
-            "topic": topic,
-            "num_facts": num_facts,
-            "style": style,
-            "agent_count": 2,
-            "status": "success"
-        }
-    }
-
-    return result
-
-    # === REAL AUTOGEN IMPLEMENTATION (Uncomment to use) ===
-    # TODO: Uncomment and configure when ready to use real LLMs
+    Note:
+        Requires OPENAI_API_KEY or ANTHROPIC_API_KEY environment variable.
     """
     # Configure LLM settings
     llm_config = {
@@ -220,7 +296,43 @@ def run_writer_team(task_input: Dict[str, Any]) -> Dict[str, Any]:
         "temperature": 0.7,
     }
 
-    logs = []
+    logs: List[LogEntry] = []
+    logs.append(create_log_entry("System", f"Initializing writer team for topic: {topic}"))
+
+    # Run researcher agent
+    facts = _run_real_researcher(topic, num_facts, llm_config, logs)
+
+    # Run writer agent
+    draft = _run_real_writer(topic, facts, style, llm_config, logs)
+
+    logs.append(create_log_entry("System", "Writer team execution complete."))
+
+    # Build metadata and return result
+    metadata = build_execution_metadata(topic, num_facts, style)
+    return build_result_dict(draft, logs, facts, metadata)
+
+
+def _run_real_researcher(
+    topic: str,
+    num_facts: int,
+    llm_config: Dict[str, Any],
+    logs: List[LogEntry]
+) -> FactList:
+    """
+    Run real ResearcherAgent with AutoGen.
+
+    Args:
+        topic: Research topic
+        num_facts: Number of facts to generate
+        llm_config: LLM configuration dictionary
+        logs: Log list to append messages to
+
+    Returns:
+        List of research facts
+    """
+    # TODO: Uncomment when using real AutoGen
+    """
+    import autogen
 
     # Create ResearcherAgent
     researcher = autogen.AssistantAgent(
@@ -233,6 +345,61 @@ def run_writer_team(task_input: Dict[str, Any]) -> Dict[str, Any]:
         llm_config=llm_config,
     )
 
+    # Create UserProxyAgent
+    user_proxy = autogen.UserProxyAgent(
+        name="TaskOrchestrator",
+        human_input_mode="NEVER",
+        max_consecutive_auto_reply=10,
+        code_execution_config=False,
+    )
+
+    logs.append(create_log_entry("ResearcherAgent", f"Starting research on '{topic}'..."))
+
+    # Execute research
+    research_result = user_proxy.initiate_chat(
+        researcher,
+        message=f"Research the topic '{topic}' and provide {num_facts} key facts. "
+                f"Return only a JSON object with format: {{\"facts\": [...]}}",
+    )
+
+    # Extract facts from response
+    try:
+        facts_json = json.loads(research_result.summary)
+        facts = facts_json.get("facts", [])
+    except Exception:
+        facts = [f"Research finding about {topic}"] * num_facts
+
+    logs.append(create_log_entry("ResearcherAgent", f"Research complete. Found {len(facts)} facts."))
+    return facts
+    """
+    # Placeholder for when AutoGen is not imported
+    return generate_simulated_facts(topic, num_facts)
+
+
+def _run_real_writer(
+    topic: str,
+    facts: FactList,
+    style: str,
+    llm_config: Dict[str, Any],
+    logs: List[LogEntry]
+) -> str:
+    """
+    Run real WriterAgent with AutoGen.
+
+    Args:
+        topic: Story topic
+        facts: Research facts to incorporate
+        style: Writing style
+        llm_config: LLM configuration dictionary
+        logs: Log list to append messages to
+
+    Returns:
+        Story draft string
+    """
+    # TODO: Uncomment when using real AutoGen
+    """
+    import autogen
+
     # Create WriterAgent
     writer = autogen.AssistantAgent(
         name="WriterAgent",
@@ -242,7 +409,7 @@ def run_writer_team(task_input: Dict[str, Any]) -> Dict[str, Any]:
         llm_config=llm_config,
     )
 
-    # Create UserProxyAgent to manage the flow
+    # Create UserProxyAgent
     user_proxy = autogen.UserProxyAgent(
         name="TaskOrchestrator",
         human_input_mode="NEVER",
@@ -250,48 +417,20 @@ def run_writer_team(task_input: Dict[str, Any]) -> Dict[str, Any]:
         code_execution_config=False,
     )
 
-    logs.append(f"[System] Initializing writer team for topic: {topic}")
+    logs.append(create_log_entry("WriterAgent", f"Received {len(facts)} facts. Writing {style} story..."))
 
-    # Step 1: Researcher gathers facts
-    logs.append(f"[ResearcherAgent] Starting research on '{topic}'...")
-    research_result = user_proxy.initiate_chat(
-        researcher,
-        message=f"Research the topic '{topic}' and provide {num_facts} key facts. "
-                f"Return only a JSON object with format: {{\"facts\": [...]}}",
-    )
+    # Format facts for writer
+    facts_text = "\\n".join([f"- {fact}" for fact in facts])
 
-    # Extract facts from researcher's response
-    try:
-        facts_json = json.loads(research_result.summary)
-        facts = facts_json.get("facts", [])
-    except:
-        facts = [f"Research finding about {topic}"] * num_facts
-
-    logs.append(f"[ResearcherAgent] Research complete. Found {len(facts)} facts.")
-
-    # Step 2: Writer creates story from facts
-    logs.append(f"[WriterAgent] Received {len(facts)} facts. Writing {style} story...")
-    facts_text = "\n".join([f"- {fact}" for fact in facts])
-
+    # Execute writing
     writing_result = user_proxy.initiate_chat(
         writer,
-        message=f"Write a short {style} story about {topic} using these facts:\n{facts_text}",
+        message=f"Write a short {style} story about {topic} using these facts:\\n{facts_text}",
     )
 
     draft = writing_result.summary
-    logs.append("[WriterAgent] Story draft completed.")
-    logs.append("[System] Writer team execution complete.")
-
-    return {
-        "draft": draft,
-        "logs": logs,
-        "facts": facts,
-        "metadata": {
-            "topic": topic,
-            "num_facts": num_facts,
-            "style": style,
-            "agent_count": 2,
-            "status": "success"
-        }
-    }
+    logs.append(create_log_entry("WriterAgent", "Story draft completed."))
+    return draft
     """
+    # Placeholder for when AutoGen is not imported
+    return build_story_draft(topic, facts, style)
