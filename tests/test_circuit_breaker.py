@@ -4,12 +4,7 @@ Tests for circuit breaker implementation.
 
 import pytest
 import time
-from backend.app.circuit_breaker import (
-    CircuitBreaker,
-    CircuitBreakerError,
-    CircuitState,
-    circuit_breaker
-)
+from backend.app.circuit_breaker import CircuitBreaker, CircuitBreakerError, CircuitState, circuit_breaker
 
 
 class TestCircuitBreakerBasics:
@@ -161,6 +156,7 @@ class TestCircuitBreakerDecorator:
 
     def test_decorator_basic_usage(self):
         """Test basic decorator usage."""
+
         @circuit_breaker(failure_threshold=3, timeout=1.0)
         def test_func():
             return "success"
@@ -170,6 +166,7 @@ class TestCircuitBreakerDecorator:
 
     def test_decorator_opens_on_failures(self):
         """Test that decorator opens circuit on failures."""
+
         @circuit_breaker(failure_threshold=2, timeout=1.0)
         def failing_func():
             raise ValueError("Error")
@@ -185,15 +182,17 @@ class TestCircuitBreakerDecorator:
 
     def test_decorator_exposes_breaker(self):
         """Test that decorator exposes circuit breaker."""
+
         @circuit_breaker(failure_threshold=3)
         def test_func():
             return "success"
 
-        assert hasattr(test_func, 'circuit_breaker')
+        assert hasattr(test_func, "circuit_breaker")
         assert isinstance(test_func.circuit_breaker, CircuitBreaker)
 
     def test_decorator_preserves_function_metadata(self):
         """Test that decorator preserves function metadata."""
+
         @circuit_breaker()
         def documented_func():
             """This function has documentation."""
@@ -240,10 +239,7 @@ class TestCircuitBreakerEdgeCases:
 
     def test_specific_exception_type(self):
         """Test filtering by exception type."""
-        cb = CircuitBreaker(
-            failure_threshold=2,
-            expected_exception=ValueError
-        )
+        cb = CircuitBreaker(failure_threshold=2, expected_exception=ValueError)
 
         def mixed_exceptions(fail_type):
             if fail_type == "value":

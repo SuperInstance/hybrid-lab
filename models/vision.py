@@ -36,7 +36,7 @@ How to swap for production:
 """
 
 import os
-from typing import Dict, Any, List
+from typing import Dict, Any
 from datetime import datetime
 import hashlib
 
@@ -68,7 +68,7 @@ class FishClassifier:
             "Smallmouth Bass",
             "Northern Pike",
             "Walleye",
-            "Bluegill"
+            "Bluegill",
         ]
 
     def predict(self, image_path: str) -> Dict[str, Any]:
@@ -93,7 +93,7 @@ class FishClassifier:
                 "error": f"Image not found: {image_path}",
                 "image_path": image_path,
                 "detections": [],
-                "timestamp": datetime.now().isoformat()
+                "timestamp": datetime.now().isoformat(),
             }
 
         # Get file size to ensure it's within limits (32 KB limit per safety constraint)
@@ -103,7 +103,7 @@ class FishClassifier:
                 "error": f"Image too large: {file_size} bytes (max 32 KB)",
                 "image_path": image_path,
                 "detections": [],
-                "timestamp": datetime.now().isoformat()
+                "timestamp": datetime.now().isoformat(),
             }
 
         # Stub: Use filename hash to generate deterministic results
@@ -125,24 +125,21 @@ class FishClassifier:
             x2 = x1 + 0.3 + ((hash_int + i * 41) % 30) / 100.0
             y2 = y1 + 0.3 + ((hash_int + i * 43) % 30) / 100.0
 
-            detections.append({
-                "species": self.known_species[species_idx],
-                "confidence": round(confidence, 3),
-                "bbox": [
-                    round(x1, 3),
-                    round(y1, 3),
-                    round(x2, 3),
-                    round(y2, 3)
-                ],
-                "detection_id": f"det_{i}"
-            })
+            detections.append(
+                {
+                    "species": self.known_species[species_idx],
+                    "confidence": round(confidence, 3),
+                    "bbox": [round(x1, 3), round(y1, 3), round(x2, 3), round(y2, 3)],
+                    "detection_id": f"det_{i}",
+                }
+            )
 
         return {
             "image_path": image_path,
             "detections": detections,
             "model": "fish_classifier_stub_v1",
             "timestamp": datetime.now().isoformat(),
-            "file_size_bytes": file_size
+            "file_size_bytes": file_size,
         }
 
     def train(self, dataset_path: str, epochs: int = 10, batch_size: int = 16) -> Dict[str, Any]:
@@ -168,7 +165,7 @@ class FishClassifier:
             return {
                 "error": f"Dataset not found: {dataset_path}",
                 "status": "failed",
-                "timestamp": datetime.now().isoformat()
+                "timestamp": datetime.now().isoformat(),
             }
 
         # Stub: Generate deterministic training metrics
@@ -186,13 +183,15 @@ class FishClassifier:
             loss = initial_loss * (1 - epoch / epochs) + final_loss * (epoch / epochs)
             acc = final_accuracy * (epoch / epochs)
 
-            training_history.append({
-                "epoch": epoch,
-                "loss": round(loss, 4),
-                "accuracy": round(acc, 4),
-                "val_loss": round(loss * 1.1, 4),
-                "val_accuracy": round(acc * 0.95, 4)
-            })
+            training_history.append(
+                {
+                    "epoch": epoch,
+                    "loss": round(loss, 4),
+                    "accuracy": round(acc, 4),
+                    "val_loss": round(loss * 1.1, 4),
+                    "val_accuracy": round(acc * 0.95, 4),
+                }
+            )
 
         return {
             "status": "success",
@@ -204,7 +203,7 @@ class FishClassifier:
             "final_accuracy": round(final_accuracy, 4),
             "model_saved_to": self.model_path,
             "timestamp": datetime.now().isoformat(),
-            "note": "STUB: Replace with real YOLO training for production"
+            "note": "STUB: Replace with real YOLO training for production",
         }
 
     def evaluate(self, test_dataset_path: str) -> Dict[str, Any]:
@@ -218,10 +217,7 @@ class FishClassifier:
             Evaluation metrics (accuracy, precision, recall, F1)
         """
         if not os.path.exists(test_dataset_path):
-            return {
-                "error": f"Test dataset not found: {test_dataset_path}",
-                "status": "failed"
-            }
+            return {"error": f"Test dataset not found: {test_dataset_path}", "status": "failed"}
 
         # Stub: deterministic metrics
         dataset_hash = hashlib.md5(test_dataset_path.encode()).hexdigest()
@@ -234,15 +230,10 @@ class FishClassifier:
                 "accuracy": round(0.88 + (hash_int % 10) / 100.0, 4),
                 "precision": round(0.86 + (hash_int % 12) / 100.0, 4),
                 "recall": round(0.84 + (hash_int % 14) / 100.0, 4),
-                "f1_score": round(0.85 + (hash_int % 11) / 100.0, 4)
+                "f1_score": round(0.85 + (hash_int % 11) / 100.0, 4),
             },
-            "confusion_matrix": [
-                [85, 5, 3, 2],
-                [4, 88, 2, 1],
-                [2, 3, 90, 0],
-                [1, 2, 1, 91]
-            ],
-            "timestamp": datetime.now().isoformat()
+            "confusion_matrix": [[85, 5, 3, 2], [4, 88, 2, 1], [2, 3, 90, 0], [1, 2, 1, 91]],
+            "timestamp": datetime.now().isoformat(),
         }
 
 

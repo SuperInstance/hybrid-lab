@@ -20,12 +20,14 @@ import httpx
 import websockets
 from datetime import datetime
 
-
 API_BASE_URL = "http://localhost:8000"
 WS_BASE_URL = "ws://localhost:8000"
 
 
-async def test_refinement_flow():
+# Standalone end-to-end scenario script, not a unit test: its branch
+# count is the number of steps in the scenario, and pytest does not
+# collect it (it lives outside a tests/ directory).
+async def test_refinement_flow():  # noqa: C901
     """Run the complete refinement flow test."""
 
     print("=" * 70)
@@ -51,8 +53,8 @@ async def test_refinement_flow():
                 """,
                 "model_hint": "local",
                 "allowed_files": ["*.py"],
-                "max_patch_size": 50.0
-            }
+                "max_patch_size": 50.0,
+            },
         )
 
         if response.status_code != 201:
@@ -82,15 +84,14 @@ async def test_refinement_flow():
 
         async with httpx.AsyncClient() as client:
             response = await client.post(
-                f"{API_BASE_URL}/session/{session_id}/approve",
-                json={"approved_by": "test_user"}
+                f"{API_BASE_URL}/session/{session_id}/approve", json={"approved_by": "test_user"}
             )
 
             if response.status_code != 200:
                 print(f"❌ Failed to approve: {response.status_code}")
                 return
 
-            print(f"✓ Session approved")
+            print("✓ Session approved")
             print()
 
         # Step 4: Watch planner
@@ -127,23 +128,18 @@ async def test_refinement_flow():
         print("-" * 70)
 
         async with httpx.AsyncClient() as client:
-            response = await client.post(
-                f"{API_BASE_URL}/session/{session_id}/execute"
-            )
+            response = await client.post(f"{API_BASE_URL}/session/{session_id}/execute")
 
             if response.status_code != 200:
                 print(f"❌ Failed to execute: {response.status_code}")
                 return
 
-            print(f"✓ Executor triggered")
+            print("✓ Executor triggered")
             print()
 
         # Step 6: Watch executor
         print("Step 6: Watching executor...")
         print("-" * 70)
-
-        executor_completed = False
-        executor_failed = False
 
         try:
             async for message in websocket:
@@ -157,11 +153,9 @@ async def test_refinement_flow():
                 if event.get("type") == "status":
                     status_val = event.get("status")
                     if status_val == "completed":
-                        executor_completed = True
                         print(f"[{timestamp}] ✅ Executor completed")
                         break
                     elif status_val == "failed":
-                        executor_failed = True
                         print(f"[{timestamp}] ❌ Executor failed (tests failed)")
                         break
 
@@ -190,9 +184,7 @@ async def test_refinement_flow():
         print("-" * 70)
 
         async with httpx.AsyncClient() as client:
-            response = await client.post(
-                f"{API_BASE_URL}/session/{session_id}/refine"
-            )
+            response = await client.post(f"{API_BASE_URL}/session/{session_id}/refine")
 
             if response.status_code != 200:
                 print(f"❌ Failed to refine: {response.status_code}")
@@ -207,8 +199,6 @@ async def test_refinement_flow():
         print("Step 8: Watching refinement (iteration 1)...")
         print("-" * 70)
 
-        refinement_completed = False
-
         try:
             async for message in websocket:
                 event = json.loads(message)
@@ -221,7 +211,6 @@ async def test_refinement_flow():
                 if event.get("type") == "status":
                     status_val = event.get("status")
                     if status_val in ["completed", "failed"]:
-                        refinement_completed = True
                         if status_val == "completed":
                             print(f"[{timestamp}] ✅ Refinement succeeded!")
                         else:
@@ -283,15 +272,15 @@ async def test_refinement_flow():
                     print()
 
             # Show suggestions for next steps
-            if session['status'] == 'failed':
+            if session["status"] == "failed":
                 iterations_count = len(session.get("output_json", {}).get("refinement_iterations", []))
-                print(f"💡 Next steps:")
+                print("💡 Next steps:")
                 if iterations_count < 3:
                     print(f"   - Run POST /session/{session_id}/refine again for iteration {iterations_count + 1}")
                     print(f"   - Maximum {3 - iterations_count} more iteration(s) allowed")
                 else:
-                    print(f"   - Maximum iterations (3) reached")
-                    print(f"   - Consider manual code review or adjusting requirements")
+                    print("   - Maximum iterations (3) reached")
+                    print("   - Consider manual code review or adjusting requirements")
                 print()
 
     print("=" * 70)

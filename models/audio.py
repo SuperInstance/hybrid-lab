@@ -52,16 +52,12 @@ How to swap for production (Whisper):
 """
 
 import os
-from typing import Dict, Any, List, Optional
+from typing import Dict, Any, Optional
 from datetime import datetime
 import hashlib
 
 
-def transcribe(
-    audio_path: str,
-    model_hint: str = "base",
-    language: Optional[str] = None
-) -> Dict[str, Any]:
+def transcribe(audio_path: str, model_hint: str = "base", language: Optional[str] = None) -> Dict[str, Any]:
     """
     Transcribe audio file to text.
 
@@ -84,7 +80,7 @@ def transcribe(
             "error": f"Audio file not found: {audio_path}",
             "audio_path": audio_path,
             "transcript": "",
-            "timestamp": datetime.now().isoformat()
+            "timestamp": datetime.now().isoformat(),
         }
 
     # Check file size (32 KB limit per safety constraint)
@@ -94,7 +90,7 @@ def transcribe(
             "error": f"Audio file too large: {file_size} bytes (max 32 KB)",
             "audio_path": audio_path,
             "transcript": "",
-            "timestamp": datetime.now().isoformat()
+            "timestamp": datetime.now().isoformat(),
         }
 
     # Stub: Generate deterministic fake transcript based on filename
@@ -108,7 +104,7 @@ def transcribe(
         "This morning started early at sunrise. We tried several lures before finding the right one. The bass were really biting today, caught three keepers.",
         "Weather conditions were perfect for fishing. Light breeze, partly cloudy, water temperature around sixty five degrees. Caught a nice brown trout using a dry fly.",
         "The fishing log shows consistent catches this week. Water levels are good after recent rain. Recommend trying the north shore for better results.",
-        "Note to self: the spinning reel needs maintenance. Today's catch was decent but the equipment could be better. Plan to upgrade next season."
+        "Note to self: the spinning reel needs maintenance. Today's catch was decent but the equipment could be better. Plan to upgrade next season.",
     ]
 
     template_idx = hash_int % len(templates)
@@ -130,12 +126,7 @@ def transcribe(
         duration = len(segment_text.split()) * 0.5  # ~0.5 seconds per word
         end_time = start_time + duration
 
-        segments.append({
-            "id": i,
-            "start": round(start_time, 2),
-            "end": round(end_time, 2),
-            "text": segment_text
-        })
+        segments.append({"id": i, "start": round(start_time, 2), "end": round(end_time, 2), "text": segment_text})
 
         start_time = end_time
 
@@ -151,15 +142,11 @@ def transcribe(
         "model": f"whisper-{model_hint}-stub",
         "file_size_bytes": file_size,
         "timestamp": datetime.now().isoformat(),
-        "note": "STUB: Replace with real Whisper transcription for production"
+        "note": "STUB: Replace with real Whisper transcription for production",
     }
 
 
-def diarize(
-    audio_path: str,
-    min_speakers: int = 1,
-    max_speakers: int = 5
-) -> Dict[str, Any]:
+def diarize(audio_path: str, min_speakers: int = 1, max_speakers: int = 5) -> Dict[str, Any]:
     """
     Perform speaker diarization on audio file.
 
@@ -186,7 +173,7 @@ def diarize(
             "error": f"Audio file not found: {audio_path}",
             "audio_path": audio_path,
             "segments": [],
-            "timestamp": datetime.now().isoformat()
+            "timestamp": datetime.now().isoformat(),
         }
 
     # Check file size
@@ -196,7 +183,7 @@ def diarize(
             "error": f"Audio file too large: {file_size} bytes (max 32 KB)",
             "audio_path": audio_path,
             "segments": [],
-            "timestamp": datetime.now().isoformat()
+            "timestamp": datetime.now().isoformat(),
         }
 
     # Stub: Generate deterministic speaker segments
@@ -221,13 +208,15 @@ def diarize(
         duration = 2.0 + ((hash_int + segment_id * 17) % 80) / 10.0
         end_time = min(current_time + duration, total_duration)
 
-        segments.append({
-            "segment_id": segment_id,
-            "speaker": speaker_id,
-            "start": round(current_time, 2),
-            "end": round(end_time, 2),
-            "duration": round(end_time - current_time, 2)
-        })
+        segments.append(
+            {
+                "segment_id": segment_id,
+                "speaker": speaker_id,
+                "start": round(current_time, 2),
+                "end": round(end_time, 2),
+                "duration": round(end_time - current_time, 2),
+            }
+        )
 
         current_time = end_time
         segment_id += 1
@@ -241,10 +230,7 @@ def diarize(
     for seg in segments:
         speaker = seg["speaker"]
         if speaker not in speaker_stats:
-            speaker_stats[speaker] = {
-                "total_duration": 0.0,
-                "num_segments": 0
-            }
+            speaker_stats[speaker] = {"total_duration": 0.0, "num_segments": 0}
         speaker_stats[speaker]["total_duration"] += seg["duration"]
         speaker_stats[speaker]["num_segments"] += 1
 
@@ -257,7 +243,7 @@ def diarize(
         "model": "pyannote-diarization-stub",
         "file_size_bytes": file_size,
         "timestamp": datetime.now().isoformat(),
-        "note": "STUB: Replace with real pyannote.audio diarization for production"
+        "note": "STUB: Replace with real pyannote.audio diarization for production",
     }
 
 
@@ -272,9 +258,7 @@ def extract_audio_features(audio_path: str) -> Dict[str, Any]:
         Audio features (sample rate, channels, duration, etc.)
     """
     if not os.path.exists(audio_path):
-        return {
-            "error": f"Audio file not found: {audio_path}"
-        }
+        return {"error": f"Audio file not found: {audio_path}"}
 
     file_size = os.path.getsize(audio_path)
     filename = os.path.basename(audio_path)
@@ -290,7 +274,7 @@ def extract_audio_features(audio_path: str) -> Dict[str, Any]:
         "bit_depth": 16 if hash_int % 2 == 0 else 24,
         "format": os.path.splitext(filename)[1].lower().replace(".", ""),
         "file_size_bytes": file_size,
-        "timestamp": datetime.now().isoformat()
+        "timestamp": datetime.now().isoformat(),
     }
 
 
@@ -317,6 +301,6 @@ def summarize_transcript(transcript: str, max_length: int = 100) -> str:
     summary = f"{sentences[0]}. ... {sentences[-1]}."
 
     if len(summary) > max_length:
-        summary = summary[:max_length - 3] + "..."
+        summary = summary[: max_length - 3] + "..."
 
     return summary

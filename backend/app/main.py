@@ -1,4 +1,3 @@
-import os
 import uuid
 import asyncio
 import json
@@ -15,11 +14,7 @@ from typing import DefaultDict
 
 from backend.app.config import settings
 
-app = FastAPI(
-    title="Hybrid AI Lab API",
-    description="Multi-agent workflow orchestration platform",
-    version="0.1.0"
-)
+app = FastAPI(title="Hybrid AI Lab API", description="Multi-agent workflow orchestration platform", version="0.1.0")
 
 # Configure CORS from settings
 app.add_middleware(
@@ -49,10 +44,7 @@ class RateLimiter:
         minute_ago = now - 60
 
         # Clean old requests
-        self.requests[client_id] = [
-            req_time for req_time in self.requests[client_id]
-            if req_time > minute_ago
-        ]
+        self.requests[client_id] = [req_time for req_time in self.requests[client_id] if req_time > minute_ago]
 
         # Check rate
         if len(self.requests[client_id]) >= self.requests_per_minute:
@@ -79,10 +71,7 @@ async def rate_limit_middleware(request: Request, call_next):
     if not rate_limiter.is_allowed(client_ip):
         return JSONResponse(
             status_code=status.HTTP_429_TOO_MANY_REQUESTS,
-            content={
-                "detail": "Rate limit exceeded. Please try again later.",
-                "retry_after": 60
-            }
+            content={"detail": "Rate limit exceeded. Please try again later.", "retry_after": 60},
         )
 
     response = await call_next(request)
@@ -92,25 +81,26 @@ async def rate_limit_middleware(request: Request, call_next):
 @app.exception_handler(ValidationError)
 async def validation_exception_handler(request: Request, exc: ValidationError):
     """Handle Pydantic validation errors."""
-    return JSONResponse(
-        status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-        content={"detail": exc.errors()}
-    )
+    return JSONResponse(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, content={"detail": exc.errors()})
+
 
 # Import Celery app and run store
 try:
     from workers.tasks import run_writer_team_task
+
     CELERY_AVAILABLE = True
 except ImportError:
     CELERY_AVAILABLE = False
     run_writer_team_task = None
 
-from backend.app.run_store import run_store, RunStatus
+# import must follow the optional-Celery block above
+from backend.app.run_store import run_store, RunStatus  # noqa: E402
 
 
 # Request/Response models
 class RunInput(BaseModel):
     """Input model for creating a run."""
+
     topic: str = Field(..., description="Topic to research and write about")
     num_facts: Optional[int] = Field(3, description="Number of facts to generate", ge=1, le=10)
     style: Optional[str] = Field("creative", description="Writing style")
@@ -118,6 +108,7 @@ class RunInput(BaseModel):
 
 class RunResponse(BaseModel):
     """Response model for run creation."""
+
     run_id: str
     status: str
     message: str
@@ -125,6 +116,7 @@ class RunResponse(BaseModel):
 
 class RunStatusResponse(BaseModel):
     """Response model for run status."""
+
     run_id: str
     task_id: str
     status: str
@@ -142,6 +134,7 @@ class RunStatusResponse(BaseModel):
 
 class FeedbackInput(BaseModel):
     """Input model for submitting feedback on a run."""
+
     rating: Optional[int] = Field(None, description="Rating from 1-5", ge=1, le=5)
     comments: Optional[str] = Field(None, description="Textual feedback comments")
     issues: Optional[list[str]] = Field(None, description="List of specific issues found")
@@ -152,6 +145,7 @@ class FeedbackInput(BaseModel):
 
 class FeedbackResponse(BaseModel):
     """Response model for feedback submission."""
+
     run_id: str
     message: str
     feedback_added: bool
@@ -175,14 +169,14 @@ async def update_run_status_from_celery(run_id: str, task_id: str):
         task_result = AsyncResult(task_id, app=run_writer_team_task.app)
 
         # Update based on task state
-        if task_result.state == 'PENDING':
+        if task_result.state == "PENDING":
             run_store.update_run_status(run_id, RunStatus.PENDING)
-        elif task_result.state == 'PROCESSING':
+        elif task_result.state == "PROCESSING":
             run_store.update_run_status(run_id, RunStatus.PROCESSING)
-        elif task_result.state == 'SUCCESS':
+        elif task_result.state == "SUCCESS":
             result = task_result.result
             run_store.update_run_status(run_id, RunStatus.SUCCESS, result=result)
-        elif task_result.state == 'FAILURE':
+        elif task_result.state == "FAILURE":
             error = str(task_result.info)
             run_store.update_run_status(run_id, RunStatus.FAILURE, error=error)
 
@@ -216,19 +210,11 @@ async def list_runs(limit: int = 100, offset: int = 0):
         List of runs with their status and metadata
     """
     runs = run_store.list_runs(limit=limit, offset=offset)
-    return {
-        "runs": runs,
-        "count": len(runs),
-        "limit": limit,
-        "offset": offset
-    }
+    return {"runs": runs, "count": len(runs), "limit": limit, "offset": offset}
 
 
 @app.post("/api/v1/runs", response_model=RunResponse)
-async def create_run(
-    run_input: RunInput,
-    background_tasks: BackgroundTasks
-):
+async def create_run(run_input: RunInput, background_tasks: BackgroundTasks):
     """
     Create a new run by enqueuing a Celery task.
 
@@ -253,8 +239,7 @@ async def create_run(
     """
     if not CELERY_AVAILABLE:
         raise HTTPException(
-            status_code=503,
-            detail="Celery is not available. Please ensure Redis and Celery workers are running."
+            status_code=503, detail="Celery is not available. Please ensure Redis and Celery workers are running."
         )
 
     # Generate unique run ID
@@ -267,20 +252,12 @@ async def create_run(
     task = run_writer_team_task.delay(task_input)
 
     # Store run metadata
-    run_store.create_run(
-        run_id=run_id,
-        task_id=task.id,
-        input_data=task_input
-    )
+    run_store.create_run(run_id=run_id, task_id=task.id, input_data=task_input)
 
     # Schedule background task to update status
     background_tasks.add_task(update_run_status_from_celery, run_id, task.id)
 
-    return RunResponse(
-        run_id=run_id,
-        status="pending",
-        message=f"Run created successfully. Task ID: {task.id}"
-    )
+    return RunResponse(run_id=run_id, status="pending", message=f"Run created successfully. Task ID: {task.id}")
 
 
 @app.get("/api/v1/runs/{run_id}", response_model=RunStatusResponse)
@@ -307,18 +284,11 @@ async def get_run_status(run_id: str, background_tasks: BackgroundTasks):
     run = run_store.get_run(run_id)
 
     if not run:
-        raise HTTPException(
-            status_code=404,
-            detail=f"Run {run_id} not found"
-        )
+        raise HTTPException(status_code=404, detail=f"Run {run_id} not found")
 
     # Schedule background task to refresh status from Celery
     if run["status"] in [RunStatus.PENDING, RunStatus.PROCESSING]:
-        background_tasks.add_task(
-            update_run_status_from_celery,
-            run_id,
-            run["task_id"]
-        )
+        background_tasks.add_task(update_run_status_from_celery, run_id, run["task_id"])
 
     return RunStatusResponse(**run)
 
@@ -337,15 +307,11 @@ async def get_run_result(run_id: str):
     run = run_store.get_run(run_id)
 
     if not run:
-        raise HTTPException(
-            status_code=404,
-            detail=f"Run {run_id} not found"
-        )
+        raise HTTPException(status_code=404, detail=f"Run {run_id} not found")
 
     if run["status"] != RunStatus.SUCCESS:
         raise HTTPException(
-            status_code=400,
-            detail=f"Run is not completed successfully. Current status: {run['status']}"
+            status_code=400, detail=f"Run is not completed successfully. Current status: {run['status']}"
         )
 
     return run["result"]
@@ -365,10 +331,7 @@ async def delete_run(run_id: str):
     success = run_store.delete_run(run_id)
 
     if not success:
-        raise HTTPException(
-            status_code=404,
-            detail=f"Run {run_id} not found"
-        )
+        raise HTTPException(status_code=404, detail=f"Run {run_id} not found")
 
     return {"message": f"Run {run_id} deleted successfully"}
 
@@ -407,6 +370,7 @@ async def stream_run_status(run_id: str):
             console.log(data);
         };
     """
+
     async def event_generator():
         """Generate SSE events for run status updates."""
         run = run_store.get_run(run_id)
@@ -433,13 +397,13 @@ async def stream_run_status(run_id: str):
             yield f"data: {json.dumps({'type': 'status', 'status': run['status'], 'run_id': run_id})}\n\n"
 
             # If run has logs in result, stream them
-            if run.get('result') and run['result'].get('logs'):
-                for log in run['result']['logs']:
+            if run.get("result") and run["result"].get("logs"):
+                for log in run["result"]["logs"]:
                     yield f"data: {json.dumps({'type': 'log', 'message': log})}\n\n"
 
             # If completed, send final result and close
-            if run['status'] in [RunStatus.SUCCESS, RunStatus.FAILURE]:
-                if run['status'] == RunStatus.SUCCESS:
+            if run["status"] in [RunStatus.SUCCESS, RunStatus.FAILURE]:
+                if run["status"] == RunStatus.SUCCESS:
                     yield f"data: {json.dumps({'type': 'result', 'data': run['result']})}\n\n"
                 else:
                     yield f"data: {json.dumps({'type': 'error', 'message': run.get('error', 'Unknown error')})}\n\n"
@@ -461,16 +425,12 @@ async def stream_run_status(run_id: str):
             "Cache-Control": "no-cache",
             "Connection": "keep-alive",
             "X-Accel-Buffering": "no",  # Disable nginx buffering
-        }
+        },
     )
 
 
 @app.post("/api/v1/runs/{run_id}/feedback", response_model=FeedbackResponse)
-async def submit_feedback(
-    run_id: str,
-    feedback: FeedbackInput,
-    background_tasks: BackgroundTasks
-):
+async def submit_feedback(run_id: str, feedback: FeedbackInput, background_tasks: BackgroundTasks):
     """
     Submit feedback for a run and optionally trigger a revision.
 
@@ -506,16 +466,13 @@ async def submit_feedback(
     # Check if run exists
     run = run_store.get_run(run_id)
     if not run:
-        raise HTTPException(
-            status_code=404,
-            detail=f"Run {run_id} not found"
-        )
+        raise HTTPException(status_code=404, detail=f"Run {run_id} not found")
 
     # Only allow feedback on completed runs
     if run["status"] != RunStatus.SUCCESS:
         raise HTTPException(
             status_code=400,
-            detail=f"Can only provide feedback on successfully completed runs. Current status: {run['status']}"
+            detail=f"Can only provide feedback on successfully completed runs. Current status: {run['status']}",
         )
 
     # Prepare feedback data
@@ -525,10 +482,7 @@ async def submit_feedback(
     # Add feedback to run
     success = run_store.add_feedback(run_id, feedback_data)
     if not success:
-        raise HTTPException(
-            status_code=500,
-            detail="Failed to add feedback"
-        )
+        raise HTTPException(status_code=500, detail="Failed to add feedback")
 
     revision_run_id = None
 
@@ -537,20 +491,6 @@ async def submit_feedback(
         # Prepare revision input
         original_input = run["input"]
         revision_input = original_input.copy()
-
-        # Add feedback context to the input
-        revision_context = {
-            "is_revision": True,
-            "original_run_id": run_id,
-            "original_draft": run["result"].get("draft") if run.get("result") else None,
-            "feedback": {
-                "rating": feedback.rating,
-                "comments": feedback.comments,
-                "issues": feedback.issues,
-                "suggestions": feedback.suggestions,
-                "revision_instructions": feedback.revision_instructions
-            }
-        }
 
         # For now, add revision instructions to the topic
         if feedback.revision_instructions:
@@ -564,11 +504,7 @@ async def submit_feedback(
             task = run_writer_team_task.delay(revision_input)
 
             # Store revision run
-            run_store.create_run(
-                run_id=revision_run_id,
-                task_id=task.id,
-                input_data=revision_input
-            )
+            run_store.create_run(run_id=revision_run_id, task_id=task.id, input_data=revision_input)
 
             # Link revision to parent
             run_store.add_revision(run_id, revision_run_id)
@@ -577,25 +513,12 @@ async def submit_feedback(
             background_tasks.add_task(update_run_status_from_celery, revision_run_id, task.id)
         else:
             # Create placeholder revision run (Celery not available)
-            run_store.create_run(
-                run_id=revision_run_id,
-                task_id="no-celery",
-                input_data=revision_input
-            )
+            run_store.create_run(run_id=revision_run_id, task_id="no-celery", input_data=revision_input)
             run_store.add_revision(run_id, revision_run_id)
-            run_store.update_run_status(
-                revision_run_id,
-                RunStatus.FAILURE,
-                error="Celery not available for revision"
-            )
+            run_store.update_run_status(revision_run_id, RunStatus.FAILURE, error="Celery not available for revision")
 
     message = "Feedback submitted successfully"
     if revision_run_id:
         message += f". Revision run created: {revision_run_id}"
 
-    return FeedbackResponse(
-        run_id=run_id,
-        message=message,
-        feedback_added=True,
-        revision_run_id=revision_run_id
-    )
+    return FeedbackResponse(run_id=run_id, message=message, feedback_added=True, revision_run_id=revision_run_id)

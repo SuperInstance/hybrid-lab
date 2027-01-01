@@ -11,7 +11,6 @@ Usage:
 """
 
 import argparse
-import json
 import os
 import subprocess
 import tempfile
@@ -46,7 +45,7 @@ class RefinementWorker:
         provider: str = "local",
         dry_run: bool = False,
         max_iterations: int = 3,
-        workspace_dir: Optional[str] = None
+        workspace_dir: Optional[str] = None,
     ):
         """
         Initialize refinement worker.
@@ -64,11 +63,35 @@ class RefinementWorker:
         self.workspace_dir = workspace_dir or tempfile.mkdtemp(prefix="refine_ws_")
         self.processed_count = 0
 
-        print(f"Refinement Worker initialized:")
+        print("Refinement Worker initialized:")
         print(f"  Provider: {self.provider}")
         print(f"  Max iterations: {self.max_iterations}")
         print(f"  Workspace: {self.workspace_dir}")
         print(f"  Dry run: {self.dry_run}")
+
+    def _refinement_blocked_reason(self, session) -> Optional[str]:
+        """Return why this session cannot be refined, or None if it can.
+
+        Split out of process_session so that method stays under the
+        project's max-complexity limit.  The messages are unchanged; the
+        caller prints them with the same "  x " prefix as before.
+        """
+        if not session:
+            return "Session not found"
+
+        output_json = session.output_json or {}
+        if "executor_result" not in output_json:
+            return "No executor_result found"
+
+        test_result = output_json["executor_result"].get("test_result", {})
+        if test_result.get("status") != "failed":
+            return f"Test status is {test_result.get('status')}, expected 'failed'"
+
+        current_iteration = len(output_json.get("refinement_iterations", []))
+        if current_iteration >= self.max_iterations:
+            return f"Already refined {current_iteration} times (max: {self.max_iterations})"
+
+        return None
 
     def process_session(self, session_id: str) -> bool:
         """
@@ -85,29 +108,17 @@ class RefinementWorker:
         with self._get_db_context() as db:
             session = get_session(db, session_id)
 
-            if not session:
-                print(f"  ✗ Session not found")
-                return False
-
-            # Check if executor completed with failures
-            if not session.output_json or "executor_result" not in session.output_json:
-                print(f"  ✗ No executor_result found")
+            blocked_reason = self._refinement_blocked_reason(session)
+            if blocked_reason is not None:
+                print(f"  ✗ {blocked_reason}")
                 return False
 
             executor_result = session.output_json["executor_result"]
             test_result = executor_result.get("test_result", {})
 
-            if test_result.get("status") != "failed":
-                print(f"  ✗ Test status is {test_result.get('status')}, expected 'failed'")
-                return False
-
             # Check if already refined too many times
             refinement_iterations = session.output_json.get("refinement_iterations", [])
             current_iteration = len(refinement_iterations)
-
-            if current_iteration >= self.max_iterations:
-                print(f"  ✗ Already refined {current_iteration} times (max: {self.max_iterations})")
-                return False
 
             print(f"  Title: {session.title}")
             print(f"  Current iteration: {current_iteration}")
@@ -119,12 +130,12 @@ class RefinementWorker:
 
             try:
                 # Extract failure messages
-                print(f"  [1/4] Analyzing test failures...")
+                print("  [1/4] Analyzing test failures...")
                 failures = self._extract_test_failures(test_result)
                 print(f"  ✓ Extracted {len(failures)} failure message(s)")
 
                 # Generate refined patches
-                print(f"  [2/4] Generating refined patches...")
+                print("  [2/4] Generating refined patches...")
                 refined_patches = self._generate_refined_patches(session, executor_result, failures)
 
                 if "error" in refined_patches:
@@ -136,7 +147,7 @@ class RefinementWorker:
                 print(f"  ✓ Generated {len(refined_patches.get('patches', []))} refined patch(es)")
 
                 # Create git sandbox
-                print(f"  [3/4] Creating git sandbox...")
+                print("  [3/4] Creating git sandbox...")
                 sandbox_path = self._create_git_sandbox(session_id, current_iteration + 1)
                 print(f"  ✓ Sandbox: {sandbox_path}")
 
@@ -151,7 +162,7 @@ class RefinementWorker:
                     os.makedirs(os.path.dirname(full_path), exist_ok=True)
 
                     # Write file
-                    with open(full_path, 'w') as f:
+                    with open(full_path, "w") as f:
                         f.write(content)
 
                     # Git add
@@ -160,14 +171,21 @@ class RefinementWorker:
 
                 if applied_count > 0:
                     subprocess.run(
-                        ["git", "commit", "-m", f"Refinement iteration {current_iteration + 1}: Apply {applied_count} patch(es)"],
-                        cwd=sandbox_path, check=True, capture_output=True
+                        [
+                            "git",
+                            "commit",
+                            "-m",
+                            f"Refinement iteration {current_iteration + 1}: Apply {applied_count} patch(es)",
+                        ],
+                        cwd=sandbox_path,
+                        check=True,
+                        capture_output=True,
                     )
 
                 print(f"  ✓ Applied {applied_count} patch(es)")
 
                 # Run tests
-                print(f"  [4/4] Running tests...")
+                print("  [4/4] Running tests...")
                 test_result = self._run_tests(sandbox_path)
 
                 print(f"  ✓ Tests: {test_result['status']}")
@@ -177,9 +195,13 @@ class RefinementWorker:
                 # Store refinement iteration
                 if not self.dry_run:
                     self._record_refinement_iteration(
-                        db, session, current_iteration + 1,
+                        db,
+                        session,
+                        current_iteration + 1,
                         refined_patches.get("patches", []),
-                        test_result, sandbox_path, failures
+                        test_result,
+                        sandbox_path,
+                        failures,
                     )
 
                 # Update final status
@@ -215,7 +237,7 @@ class RefinementWorker:
         output = test_result.get("output", "")
 
         # Parse pytest output for failures
-        lines = output.split('\n')
+        lines = output.split("\n")
         collecting_failure = False
         current_failure = []
 
@@ -223,7 +245,7 @@ class RefinementWorker:
             # Detect FAILED line
             if " FAILED " in line:
                 if current_failure:
-                    failures.append('\n'.join(current_failure))
+                    failures.append("\n".join(current_failure))
                 current_failure = [line]
                 collecting_failure = True
 
@@ -232,7 +254,7 @@ class RefinementWorker:
                 if line.strip().startswith("___") or line.strip().startswith("==="):
                     # End of failure block
                     if current_failure:
-                        failures.append('\n'.join(current_failure))
+                        failures.append("\n".join(current_failure))
                     current_failure = []
                     collecting_failure = False
                 else:
@@ -240,7 +262,7 @@ class RefinementWorker:
 
         # Add last failure
         if current_failure:
-            failures.append('\n'.join(current_failure))
+            failures.append("\n".join(current_failure))
 
         # If no structured failures found, return generic message
         if not failures:
@@ -248,12 +270,7 @@ class RefinementWorker:
 
         return failures
 
-    def _generate_refined_patches(
-        self,
-        session,
-        executor_result: Dict,
-        failures: List[str]
-    ) -> Dict:
+    def _generate_refined_patches(self, session, executor_result: Dict, failures: List[str]) -> Dict:
         """
         Generate refined patches using LLM with failure context.
 
@@ -267,9 +284,7 @@ class RefinementWorker:
         """
         # Build refinement prompt
         prompt = render_patch_refinement_prompt(
-            session,
-            previous_patches=executor_result.get("patches", []),
-            test_failures=failures
+            session, previous_patches=executor_result.get("patches", []), test_failures=failures
         )
 
         # Call model adapter
@@ -279,9 +294,9 @@ class RefinementWorker:
                 "session_id": str(session.id),
                 "task_type": "refinement",
                 "title": session.title,
-                "iteration": len(session.output_json.get("refinement_iterations", [])) + 1
+                "iteration": len(session.output_json.get("refinement_iterations", [])) + 1,
             },
-            model_hint=session.model_hint
+            model_hint=session.model_hint,
         )
 
         if "error" in response:
@@ -294,13 +309,13 @@ class RefinementWorker:
             "patches": patches,
             "model": response.get("model"),
             "provider": response.get("provider"),
-            "text": response.get("text", "")
+            "text": response.get("text", ""),
         }
 
     def _parse_patches_from_response(self, text: str) -> List[Dict]:
         """Extract patches from LLM response (same as executor)."""
         patches = []
-        lines = text.split('\n')
+        lines = text.split("\n")
         current_file = None
         current_content = []
         in_code_block = False
@@ -310,11 +325,9 @@ class RefinementWorker:
             if line.strip().startswith("# File:") or line.strip().startswith("## File:"):
                 # Save previous patch
                 if current_file and current_content:
-                    patches.append({
-                        "file_path": current_file,
-                        "content": '\n'.join(current_content),
-                        "action": "create"
-                    })
+                    patches.append(
+                        {"file_path": current_file, "content": "\n".join(current_content), "action": "create"}
+                    )
 
                 # Start new patch
                 current_file = line.split(":", 1)[-1].strip()
@@ -331,11 +344,7 @@ class RefinementWorker:
 
         # Save last patch
         if current_file and current_content:
-            patches.append({
-                "file_path": current_file,
-                "content": '\n'.join(current_content),
-                "action": "create"
-            })
+            patches.append({"file_path": current_file, "content": "\n".join(current_content), "action": "create"})
 
         return patches
 
@@ -348,23 +357,28 @@ class RefinementWorker:
         subprocess.run(["git", "init"], cwd=sandbox_path, check=True, capture_output=True)
         subprocess.run(
             ["git", "config", "user.email", "refinement@hybrid-lab.local"],
-            cwd=sandbox_path, check=True, capture_output=True
+            cwd=sandbox_path,
+            check=True,
+            capture_output=True,
         )
         subprocess.run(
-            ["git", "config", "user.name", "Refinement Worker"],
-            cwd=sandbox_path, check=True, capture_output=True
+            ["git", "config", "user.name", "Refinement Worker"], cwd=sandbox_path, check=True, capture_output=True
         )
 
         # Create initial commit
         subprocess.run(
             ["git", "commit", "--allow-empty", "-m", "Initial commit"],
-            cwd=sandbox_path, check=True, capture_output=True
+            cwd=sandbox_path,
+            check=True,
+            capture_output=True,
         )
 
         # Create refinement branch
         subprocess.run(
             ["git", "checkout", "-b", f"refinement-{session_id[:8]}-iter{iteration}"],
-            cwd=sandbox_path, check=True, capture_output=True
+            cwd=sandbox_path,
+            check=True,
+            capture_output=True,
         )
 
         return sandbox_path
@@ -374,20 +388,11 @@ class RefinementWorker:
         pytest_path = os.path.join(sandbox_path, "tests")
 
         if not os.path.exists(pytest_path):
-            return {
-                "status": "skipped",
-                "message": "No tests directory found",
-                "passed": 0,
-                "failed": 0
-            }
+            return {"status": "skipped", "message": "No tests directory found", "passed": 0, "failed": 0}
 
         try:
             result = subprocess.run(
-                ["pytest", "tests", "-v", "--tb=short"],
-                cwd=sandbox_path,
-                capture_output=True,
-                text=True,
-                timeout=60
+                ["pytest", "tests", "-v", "--tb=short"], cwd=sandbox_path, capture_output=True, text=True, timeout=60
             )
 
             passed = result.stdout.count(" PASSED")
@@ -398,23 +403,13 @@ class RefinementWorker:
                 "passed": passed,
                 "failed": failed,
                 "output": result.stdout[-1000:],
-                "returncode": result.returncode
+                "returncode": result.returncode,
             }
 
         except subprocess.TimeoutExpired:
-            return {
-                "status": "timeout",
-                "message": "Tests timed out after 60s",
-                "passed": 0,
-                "failed": 0
-            }
+            return {"status": "timeout", "message": "Tests timed out after 60s", "passed": 0, "failed": 0}
         except Exception as e:
-            return {
-                "status": "error",
-                "message": str(e),
-                "passed": 0,
-                "failed": 0
-            }
+            return {"status": "error", "message": str(e), "passed": 0, "failed": 0}
 
     def _record_refinement_iteration(
         self,
@@ -424,7 +419,7 @@ class RefinementWorker:
         patches: List[Dict],
         test_result: Dict,
         sandbox_path: str,
-        failures: List[str]
+        failures: List[str],
     ):
         """Record refinement iteration in session.output_json."""
         output = session.output_json or {}
@@ -432,14 +427,16 @@ class RefinementWorker:
         if "refinement_iterations" not in output:
             output["refinement_iterations"] = []
 
-        output["refinement_iterations"].append({
-            "iteration": iteration,
-            "patches": patches,
-            "test_result": test_result,
-            "sandbox_path": sandbox_path,
-            "previous_failures": failures,
-            "timestamp": datetime.now().isoformat()
-        })
+        output["refinement_iterations"].append(
+            {
+                "iteration": iteration,
+                "patches": patches,
+                "test_result": test_result,
+                "sandbox_path": sandbox_path,
+                "previous_failures": failures,
+                "timestamp": datetime.now().isoformat(),
+            }
+        )
 
         session.output_json = output
         db.commit()
@@ -451,11 +448,9 @@ class RefinementWorker:
         if "refinement_iterations" not in output:
             output["refinement_iterations"] = []
 
-        output["refinement_iterations"].append({
-            "iteration": iteration,
-            "error": error,
-            "timestamp": datetime.now().isoformat()
-        })
+        output["refinement_iterations"].append(
+            {"iteration": iteration, "error": error, "timestamp": datetime.now().isoformat()}
+        )
 
         session.output_json = output
         update_session_status(db, str(session.id), SessionStatus.FAILED, output_json=output)
@@ -476,25 +471,27 @@ class RefinementWorker:
         Returns:
             Number of sessions processed
         """
-        print(f"\n[Refinement Worker] Running in single-shot mode")
+        print("\n[Refinement Worker] Running in single-shot mode")
 
         with self._get_db_context() as db:
             # Find failed executor sessions
             from sqlalchemy import and_
             from app.models import Session
 
-            failed_sessions = db.query(Session).filter(
-                and_(
-                    Session.status == SessionStatus.FAILED,
-                    Session.output_json.isnot(None)
-                )
-            ).all()
+            failed_sessions = (
+                db.query(Session)
+                .filter(and_(Session.status == SessionStatus.FAILED, Session.output_json.isnot(None)))
+                .all()
+            )
 
             # Filter to only those with executor failures
             pending_refinement = []
             for s in failed_sessions:
-                if (s.output_json and "executor_result" in s.output_json
-                    and s.output_json["executor_result"].get("test_result", {}).get("status") == "failed"):
+                if (
+                    s.output_json
+                    and "executor_result" in s.output_json
+                    and s.output_json["executor_result"].get("test_result", {}).get("status") == "failed"
+                ):
 
                     # Check iteration limit
                     iterations = len(s.output_json.get("refinement_iterations", []))
@@ -542,54 +539,25 @@ class RefinementWorker:
 
 def main():
     """CLI entry point."""
-    parser = argparse.ArgumentParser(
-        description="Refinement Worker - Improve failed executor results"
+    parser = argparse.ArgumentParser(description="Refinement Worker - Improve failed executor results")
+
+    parser.add_argument("--once", action="store_true", help="Process sessions once and exit")
+
+    parser.add_argument("--continuous", action="store_true", help="Run continuously (polling mode)")
+
+    parser.add_argument("--poll-interval", type=int, default=5, help="Polling interval in seconds (default: 5)")
+
+    parser.add_argument(
+        "--provider", choices=["local", "openai", "anthropic"], default="local", help="Model provider (default: local)"
     )
 
     parser.add_argument(
-        "--once",
-        action="store_true",
-        help="Process sessions once and exit"
+        "--max-iterations", type=int, default=3, help="Maximum refinement iterations per session (default: 3)"
     )
 
-    parser.add_argument(
-        "--continuous",
-        action="store_true",
-        help="Run continuously (polling mode)"
-    )
+    parser.add_argument("--dry-run", action="store_true", help="Don't update database, just simulate")
 
-    parser.add_argument(
-        "--poll-interval",
-        type=int,
-        default=5,
-        help="Polling interval in seconds (default: 5)"
-    )
-
-    parser.add_argument(
-        "--provider",
-        choices=["local", "openai", "anthropic"],
-        default="local",
-        help="Model provider (default: local)"
-    )
-
-    parser.add_argument(
-        "--max-iterations",
-        type=int,
-        default=3,
-        help="Maximum refinement iterations per session (default: 3)"
-    )
-
-    parser.add_argument(
-        "--dry-run",
-        action="store_true",
-        help="Don't update database, just simulate"
-    )
-
-    parser.add_argument(
-        "--workspace",
-        type=str,
-        help="Workspace directory for git sandboxes"
-    )
+    parser.add_argument("--workspace", type=str, help="Workspace directory for git sandboxes")
 
     args = parser.parse_args()
 
@@ -599,10 +567,7 @@ def main():
 
     # Create worker
     worker = RefinementWorker(
-        provider=args.provider,
-        dry_run=args.dry_run,
-        max_iterations=args.max_iterations,
-        workspace_dir=args.workspace
+        provider=args.provider, dry_run=args.dry_run, max_iterations=args.max_iterations, workspace_dir=args.workspace
     )
 
     # Run

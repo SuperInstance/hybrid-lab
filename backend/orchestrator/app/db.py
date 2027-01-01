@@ -11,11 +11,7 @@ from app.models import Base
 
 # Create engine
 # Use NullPool for serverless/testing, switch to QueuePool for production
-engine = create_engine(
-    settings.DATABASE_URL,
-    poolclass=NullPool,
-    echo=False  # Set to True for SQL debug logging
-)
+engine = create_engine(settings.DATABASE_URL, poolclass=NullPool, echo=False)  # Set to True for SQL debug logging
 
 # Create session factory
 SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)

@@ -7,7 +7,6 @@ including logging, data extraction, and content generation helpers.
 
 from typing import Any, Dict, List, Tuple
 
-
 # Type aliases for clarity
 TaskInput = Dict[str, Any]
 LogEntry = str
@@ -18,7 +17,7 @@ def extract_task_parameters(
     task_input: TaskInput,
     default_topic: str = "technology",
     default_num_facts: int = 3,
-    default_style: str = "creative"
+    default_style: str = "creative",
 ) -> Tuple[str, int, str]:
     """
     Extract and validate task parameters from input dictionary.
@@ -89,20 +88,14 @@ def generate_simulated_facts(topic: str, num_facts: int) -> FactList:
     additional_facts = []
     if num_facts > 3:
         for i in range(4, num_facts + 1):
-            additional_facts.append(
-                f"Fact {i}: Additional research findings about {topic}."
-            )
+            additional_facts.append(f"Fact {i}: Additional research findings about {topic}.")
 
     # Combine and return the requested number of facts
     all_facts = base_facts + additional_facts
     return all_facts[:num_facts]
 
 
-def build_story_draft(
-    topic: str,
-    facts: FactList,
-    style: str
-) -> str:
+def build_story_draft(topic: str, facts: FactList, style: str) -> str:
     """
     Build a story draft from research facts.
 
@@ -151,11 +144,7 @@ def build_story_draft(
 
 
 def build_execution_metadata(
-    topic: str,
-    num_facts: int,
-    style: str,
-    agent_count: int = 2,
-    status: str = "success"
+    topic: str, num_facts: int, style: str, agent_count: int = 2, status: str = "success"
 ) -> Dict[str, Any]:
     """
     Build execution metadata dictionary.
@@ -173,21 +162,10 @@ def build_execution_metadata(
     Example:
         metadata = build_execution_metadata("AI", 5, "technical")
     """
-    return {
-        "topic": topic,
-        "num_facts": num_facts,
-        "style": style,
-        "agent_count": agent_count,
-        "status": status
-    }
+    return {"topic": topic, "num_facts": num_facts, "style": style, "agent_count": agent_count, "status": status}
 
 
-def build_result_dict(
-    draft: str,
-    logs: List[LogEntry],
-    facts: FactList,
-    metadata: Dict[str, Any]
-) -> Dict[str, Any]:
+def build_result_dict(draft: str, logs: List[LogEntry], facts: FactList, metadata: Dict[str, Any]) -> Dict[str, Any]:
     """
     Build the final result dictionary.
 
@@ -203,9 +181,4 @@ def build_result_dict(
     Example:
         result = build_result_dict(draft, logs, facts, metadata)
     """
-    return {
-        "draft": draft,
-        "logs": logs,
-        "facts": facts,
-        "metadata": metadata
-    }
+    return {"draft": draft, "logs": logs, "facts": facts, "metadata": metadata}

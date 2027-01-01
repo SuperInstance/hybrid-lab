@@ -5,10 +5,8 @@ Tests Celery tasks including basic execution, batch processing,
 async execution, progress tracking, and large job simulations.
 """
 
-import pytest
 import time
-from unittest.mock import Mock, patch, MagicMock
-from typing import Dict, Any
+from unittest.mock import Mock
 
 
 class TestBatchProcessing:
@@ -21,11 +19,7 @@ class TestBatchProcessing:
         task_instance = Mock()
         task_instance.update_state = Mock()
 
-        batch_inputs = [
-            {"topic": "AI"},
-            {"topic": "ML"},
-            {"topic": "DL"}
-        ]
+        batch_inputs = [{"topic": "AI"}, {"topic": "ML"}, {"topic": "DL"}]
 
         results = _run_batch_sequential(task_instance, batch_inputs)
 
@@ -44,11 +38,7 @@ class TestBatchProcessing:
         task_instance = Mock()
         task_instance.update_state = Mock()
 
-        batch_inputs = [
-            {"topic": "topic1"},
-            {"topic": "topic2"},
-            {"topic": "topic3"}
-        ]
+        batch_inputs = [{"topic": "topic1"}, {"topic": "topic2"}, {"topic": "topic3"}]
 
         results = _run_batch_parallel(task_instance, batch_inputs)
 
@@ -70,7 +60,7 @@ class TestBatchProcessing:
         # Sequential timing
         start = time.time()
         seq_results = _run_batch_sequential(task_instance, batch_inputs)
-        seq_time = time.time() - start
+        time.time() - start
 
         # Parallel timing
         task_instance.update_state = Mock()  # Reset mock
@@ -129,10 +119,10 @@ class TestTaskConfiguration:
         from workers.tasks import app
 
         # Verify basic configuration
-        assert app.conf.task_serializer == 'json'
-        assert app.conf.result_serializer == 'json'
-        assert 'json' in app.conf.accept_content
-        assert app.conf.timezone == 'UTC'
+        assert app.conf.task_serializer == "json"
+        assert app.conf.result_serializer == "json"
+        assert "json" in app.conf.accept_content
+        assert app.conf.timezone == "UTC"
         assert app.conf.enable_utc is True
 
     def test_performance_configuration(self):
@@ -151,10 +141,10 @@ class TestTaskConfiguration:
         registered_tasks = list(app.tasks.keys())
 
         # Verify key tasks are registered
-        assert 'workers.tasks.run_writer_team_task' in registered_tasks
-        assert 'workers.tasks.run_writer_team_batch_task' in registered_tasks
-        assert 'workers.tasks.simulate_large_job' in registered_tasks
-        assert 'workers.tasks.health_check' in registered_tasks
+        assert "workers.tasks.run_writer_team_task" in registered_tasks
+        assert "workers.tasks.run_writer_team_batch_task" in registered_tasks
+        assert "workers.tasks.simulate_large_job" in registered_tasks
+        assert "workers.tasks.health_check" in registered_tasks
 
 
 class TestStubTasks:
@@ -212,11 +202,7 @@ class TestAsyncExecution:
         task_instance = Mock()
         task_instance.update_state = Mock()
 
-        batch_inputs = [
-            {"topic": "async1"},
-            {"topic": "async2"},
-            {"topic": "async3"}
-        ]
+        batch_inputs = [{"topic": "async1"}, {"topic": "async2"}, {"topic": "async3"}]
 
         # Run async function
         results = asyncio.run(_run_batch_async(task_instance, batch_inputs))
@@ -277,7 +263,7 @@ class TestRealisticScenarios:
         inputs = [
             {"topic": "AI in healthcare", "num_facts": 3},
             {"topic": "ML in finance", "num_facts": 3},
-            {"topic": "DL in robotics", "num_facts": 3}
+            {"topic": "DL in robotics", "num_facts": 3},
         ]
 
         results = _run_batch_sequential(task_instance, inputs)
@@ -392,8 +378,7 @@ class TestPerformanceCharacteristics:
         progress_values = [call[1]["meta"]["progress"] for call in calls]
 
         # Progress should be monotonically increasing
-        assert all(progress_values[i] <= progress_values[i+1]
-                   for i in range(len(progress_values)-1))
+        assert all(progress_values[i] <= progress_values[i + 1] for i in range(len(progress_values) - 1))
 
 
 class TestErrorHandling:
@@ -447,7 +432,7 @@ class TestDocumentation:
             process_agent_run,
             run_inference,
             process_data,
-            health_check
+            health_check,
         )
 
         tasks = [
@@ -457,7 +442,7 @@ class TestDocumentation:
             process_agent_run,
             run_inference,
             process_data,
-            health_check
+            health_check,
         ]
 
         for task in tasks:

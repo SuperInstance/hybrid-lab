@@ -279,10 +279,7 @@ class TestModelAdapterToolIntegration:
         adapter = ModelAdapter(provider="local")
 
         with tempfile.TemporaryDirectory() as tmpdir:
-            result = await adapter.call_tool("vision.train", {
-                "dataset_path": tmpdir,
-                "epochs": 3
-            })
+            result = await adapter.call_tool("vision.train", {"dataset_path": tmpdir, "epochs": 3})
 
             assert result["success"] is True
             assert result["tool_name"] == "vision.train"
@@ -318,10 +315,7 @@ class TestModelAdapterToolIntegration:
             audio_path = f.name
 
         try:
-            result = await adapter.call_tool("audio.diarize", {
-                "path": audio_path,
-                "min_speakers": 2
-            })
+            result = await adapter.call_tool("audio.diarize", {"path": audio_path, "min_speakers": 2})
 
             assert result["success"] is True
             assert result["tool_name"] == "audio.diarize"

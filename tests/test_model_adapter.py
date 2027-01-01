@@ -5,7 +5,6 @@ Tests verify that ModelAdapter correctly routes requests to different providers
 and returns responses with the expected shape.
 """
 
-import os
 import pytest
 from backend.app.model_adapter import ModelAdapter, ModelProvider
 
@@ -113,10 +112,7 @@ class TestGenerateText:
     async def test_generate_text_with_model_hint(self):
         """Test generate_text with model_hint parameter."""
         adapter = ModelAdapter(provider="local")
-        result = await adapter.generate_text(
-            "Hello",
-            model_hint="custom-model-v1"
-        )
+        result = await adapter.generate_text("Hello", model_hint="custom-model-v1")
 
         assert "model" in result
         assert result["model"] == "custom-model-v1"
@@ -125,11 +121,7 @@ class TestGenerateText:
     async def test_generate_text_with_kwargs(self):
         """Test generate_text with additional kwargs."""
         adapter = ModelAdapter(provider="local")
-        result = await adapter.generate_text(
-            "Test prompt",
-            temperature=0.9,
-            max_tokens=500
-        )
+        result = await adapter.generate_text("Test prompt", temperature=0.9, max_tokens=500)
 
         # Should not raise errors with additional kwargs
         assert isinstance(result, dict)
@@ -202,10 +194,7 @@ class TestStreamText:
         adapter = ModelAdapter(provider="local")
         chunks = []
 
-        async for chunk in adapter.stream_text(
-            "Test",
-            model_hint="streaming-model"
-        ):
+        async for chunk in adapter.stream_text("Test", model_hint="streaming-model"):
             chunks.append(chunk)
 
         assert len(chunks) > 0
@@ -218,10 +207,7 @@ class TestCallTool:
     async def test_call_tool_basic(self):
         """Test basic tool calling."""
         adapter = ModelAdapter(provider="local")
-        result = await adapter.call_tool(
-            "search_web",
-            {"query": "latest AI news"}
-        )
+        result = await adapter.call_tool("search_web", {"query": "latest AI news"})
 
         # Verify response shape
         assert isinstance(result, dict)
@@ -239,10 +225,7 @@ class TestCallTool:
         """Test tool calling with different providers."""
         for provider in ["local", "openai", "anthropic", "gemini"]:
             adapter = ModelAdapter(provider=provider)
-            result = await adapter.call_tool(
-                "calculator",
-                {"operation": "add", "a": 5, "b": 3}
-            )
+            result = await adapter.call_tool("calculator", {"operation": "add", "a": 5, "b": 3})
 
             assert result["tool_name"] == "calculator"
             assert result["provider"] == provider

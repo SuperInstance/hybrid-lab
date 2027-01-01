@@ -86,9 +86,7 @@ Begin generating code:
 
 
 def render_executor_prompt_with_context(
-    session,
-    repo_files: Optional[Dict[str, str]] = None,
-    test_requirements: Optional[List[str]] = None
+    session, repo_files: Optional[Dict[str, str]] = None, test_requirements: Optional[List[str]] = None
 ) -> str:
     """
     Enhanced executor prompt with repository context and test requirements.
@@ -117,10 +115,7 @@ def render_executor_prompt_with_context(
             context_section += "\n```\n\n"
 
         # Insert before "Begin generating code:"
-        base_prompt = base_prompt.replace(
-            "Begin generating code:",
-            context_section + "\nBegin generating code:"
-        )
+        base_prompt = base_prompt.replace("Begin generating code:", context_section + "\nBegin generating code:")
 
     # Add test requirements
     if test_requirements:
@@ -133,19 +128,12 @@ def render_executor_prompt_with_context(
         test_section += "\n"
 
         # Insert before "Begin generating code:"
-        base_prompt = base_prompt.replace(
-            "Begin generating code:",
-            test_section + "\nBegin generating code:"
-        )
+        base_prompt = base_prompt.replace("Begin generating code:", test_section + "\nBegin generating code:")
 
     return base_prompt
 
 
-def render_patch_refinement_prompt(
-    session,
-    previous_patches: List[Dict],
-    test_failures: List[str]
-) -> str:
+def render_patch_refinement_prompt(session, previous_patches: List[Dict], test_failures: List[str]) -> str:
     """
     Generate prompt for refining patches based on test failures.
 

@@ -5,7 +5,6 @@ This is a simple in-memory implementation suitable for development and testing.
 For production, replace with a persistent store (Redis, PostgreSQL, etc.).
 """
 
-import time
 from typing import Dict, Optional, Any
 from datetime import datetime
 from enum import Enum
@@ -13,6 +12,7 @@ from enum import Enum
 
 class RunStatus(str, Enum):
     """Run status enumeration."""
+
     PENDING = "pending"
     PROCESSING = "processing"
     SUCCESS = "success"
@@ -40,12 +40,7 @@ class RunStore:
             cls._runs = {}
         return cls._instance
 
-    def create_run(
-        self,
-        run_id: str,
-        task_id: str,
-        input_data: Dict[str, Any]
-    ) -> Dict[str, Any]:
+    def create_run(self, run_id: str, task_id: str, input_data: Dict[str, Any]) -> Dict[str, Any]:
         """
         Create a new run entry.
 
@@ -89,11 +84,7 @@ class RunStore:
         return self._runs.get(run_id)
 
     def update_run_status(
-        self,
-        run_id: str,
-        status: RunStatus,
-        result: Optional[Dict[str, Any]] = None,
-        error: Optional[str] = None
+        self, run_id: str, status: RunStatus, result: Optional[Dict[str, Any]] = None, error: Optional[str] = None
     ) -> bool:
         """
         Update run status and results.
@@ -142,7 +133,7 @@ class RunStore:
         runs = list(self._runs.values())
         # Sort by created_at descending (most recent first)
         runs.sort(key=lambda x: x["created_at"], reverse=True)
-        return runs[offset:offset + limit]
+        return runs[offset : offset + limit]
 
     def delete_run(self, run_id: str) -> bool:
         """
@@ -170,11 +161,7 @@ class RunStore:
         self._runs.clear()
         return count
 
-    def add_feedback(
-        self,
-        run_id: str,
-        feedback_data: Dict[str, Any]
-    ) -> bool:
+    def add_feedback(self, run_id: str, feedback_data: Dict[str, Any]) -> bool:
         """
         Add feedback to a run.
 
@@ -201,11 +188,7 @@ class RunStore:
         run["updated_at"] = datetime.utcnow().isoformat()
         return True
 
-    def add_revision(
-        self,
-        parent_run_id: str,
-        revision_run_id: str
-    ) -> bool:
+    def add_revision(self, parent_run_id: str, revision_run_id: str) -> bool:
         """
         Link a revision run to its parent run.
 

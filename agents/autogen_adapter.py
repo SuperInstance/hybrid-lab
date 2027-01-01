@@ -6,7 +6,6 @@ for various AI workflows.
 """
 
 import os
-import json
 from typing import Any, Dict, List, Optional
 
 from agents.utils import (
@@ -58,11 +57,7 @@ def initialize_agent_team(team_config: TeamConfig) -> Dict[str, Any]:
     return {"team_id": "team-1", "status": "initialized"}
 
 
-def invoke_agent_team(
-    team_id: TeamId,
-    task: str,
-    context: TaskContext = None
-) -> Dict[str, Any]:
+def invoke_agent_team(team_id: TeamId, task: str, context: TaskContext = None) -> Dict[str, Any]:
     """
     Invoke an AutoGen team to execute a task.
 
@@ -83,12 +78,7 @@ def invoke_agent_team(
     """
     # TODO: Implement AutoGen team invocation
     print(f"Invoking team {team_id} with task: {task}")
-    return {
-        "team_id": team_id,
-        "status": "completed",
-        "outputs": [],
-        "metadata": {}
-    }
+    return {"team_id": team_id, "status": "completed", "outputs": [], "metadata": {}}
 
 
 def get_team_status(team_id: TeamId) -> TeamStatus:
@@ -102,11 +92,7 @@ def get_team_status(team_id: TeamId) -> TeamStatus:
         Status information including active agents and current task.
     """
     # TODO: Implement status retrieval
-    return {
-        "team_id": team_id,
-        "status": "idle",
-        "active_agents": []
-    }
+    return {"team_id": team_id, "status": "idle", "active_agents": []}
 
 
 def terminate_agent_team(team_id: TeamId) -> bool:
@@ -124,11 +110,7 @@ def terminate_agent_team(team_id: TeamId) -> bool:
     return True
 
 
-def _simulate_researcher_agent(
-    topic: str,
-    num_facts: int,
-    logs: List[LogEntry]
-) -> FactList:
+def _simulate_researcher_agent(topic: str, num_facts: int, logs: List[LogEntry]) -> FactList:
     """
     Simulate the ResearcherAgent's work.
 
@@ -144,19 +126,11 @@ def _simulate_researcher_agent(
     """
     logs.append(create_log_entry("ResearcherAgent", f"Starting research on '{topic}'..."))
     facts = generate_simulated_facts(topic, num_facts)
-    logs.append(create_log_entry(
-        "ResearcherAgent",
-        f"Research complete. Found {len(facts)} facts."
-    ))
+    logs.append(create_log_entry("ResearcherAgent", f"Research complete. Found {len(facts)} facts."))
     return facts
 
 
-def _simulate_writer_agent(
-    topic: str,
-    facts: FactList,
-    style: str,
-    logs: List[LogEntry]
-) -> str:
+def _simulate_writer_agent(topic: str, facts: FactList, style: str, logs: List[LogEntry]) -> str:
     """
     Simulate the WriterAgent's work.
 
@@ -171,20 +145,13 @@ def _simulate_writer_agent(
     Returns:
         Story draft string
     """
-    logs.append(create_log_entry(
-        "WriterAgent",
-        f"Received {len(facts)} facts. Writing {style} story..."
-    ))
+    logs.append(create_log_entry("WriterAgent", f"Received {len(facts)} facts. Writing {style} story..."))
     draft = build_story_draft(topic, facts, style)
     logs.append(create_log_entry("WriterAgent", "Story draft completed."))
     return draft
 
 
-def _run_writer_team_stub(
-    topic: str,
-    num_facts: int,
-    style: str
-) -> Dict[str, Any]:
+def _run_writer_team_stub(topic: str, num_facts: int, style: str) -> Dict[str, Any]:
     """
     Run writer team using stub implementation.
 
@@ -264,11 +231,8 @@ def run_writer_team(task_input: TaskInput) -> Dict[str, Any]:
 # === REAL AUTOGEN IMPLEMENTATION ===
 # TODO: Uncomment and configure when ready to use real LLMs
 
-def _run_writer_team_real(
-    topic: str,
-    num_facts: int,
-    style: str
-) -> Dict[str, Any]:
+
+def _run_writer_team_real(topic: str, num_facts: int, style: str) -> Dict[str, Any]:
     """
     Run writer team using real AutoGen agents with LLM providers.
 
@@ -312,12 +276,7 @@ def _run_writer_team_real(
     return build_result_dict(draft, logs, facts, metadata)
 
 
-def _run_real_researcher(
-    topic: str,
-    num_facts: int,
-    llm_config: Dict[str, Any],
-    logs: List[LogEntry]
-) -> FactList:
+def _run_real_researcher(topic: str, num_facts: int, llm_config: Dict[str, Any], logs: List[LogEntry]) -> FactList:
     """
     Run real ResearcherAgent with AutoGen.
 
@@ -376,13 +335,7 @@ def _run_real_researcher(
     return generate_simulated_facts(topic, num_facts)
 
 
-def _run_real_writer(
-    topic: str,
-    facts: FactList,
-    style: str,
-    llm_config: Dict[str, Any],
-    logs: List[LogEntry]
-) -> str:
+def _run_real_writer(topic: str, facts: FactList, style: str, llm_config: Dict[str, Any], logs: List[LogEntry]) -> str:
     """
     Run real WriterAgent with AutoGen.
 

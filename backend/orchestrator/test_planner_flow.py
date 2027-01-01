@@ -19,12 +19,14 @@ import httpx
 import websockets
 from datetime import datetime
 
-
 API_BASE_URL = "http://localhost:8000"
 WS_BASE_URL = "ws://localhost:8000"
 
 
-async def test_planner_flow():
+# Standalone end-to-end scenario script, not a unit test: its branch
+# count is the number of steps in the scenario, and pytest does not
+# collect it (it lives outside a tests/ directory).
+async def test_planner_flow():  # noqa: C901
     """Run the complete planner flow test."""
 
     print("=" * 70)
@@ -44,8 +46,8 @@ async def test_planner_flow():
                 "description": "Implement JWT-based authentication with login and signup endpoints",
                 "model_hint": "local",
                 "allowed_files": ["*.py"],
-                "max_patch_size": 100.0
-            }
+                "max_patch_size": 100.0,
+            },
         )
 
         if response.status_code != 201:
@@ -76,15 +78,14 @@ async def test_planner_flow():
 
         async with httpx.AsyncClient() as client:
             response = await client.post(
-                f"{API_BASE_URL}/session/{session_id}/approve",
-                json={"approved_by": "test_user"}
+                f"{API_BASE_URL}/session/{session_id}/approve", json={"approved_by": "test_user"}
             )
 
             if response.status_code != 200:
                 print(f"❌ Failed to approve: {response.status_code}")
                 return
 
-            print(f"✓ Session approved")
+            print("✓ Session approved")
             print()
 
         # Step 4: Listen for WebSocket events
@@ -107,11 +108,9 @@ async def test_planner_flow():
                 if event_type == "connected":
                     print(f"[{timestamp}] 🔗 {msg}")
                 elif event_type == "status":
-                    status_icon = {
-                        "processing": "⚙️ ",
-                        "completed": "✅",
-                        "failed": "❌"
-                    }.get(event.get("status", ""), "📊")
+                    status_icon = {"processing": "⚙️ ", "completed": "✅", "failed": "❌"}.get(
+                        event.get("status", ""), "📊"
+                    )
                     print(f"[{timestamp}] {status_icon}  Status: {event.get('status', '')} - {msg}")
 
                     if event.get("status") in ["completed", "failed"]:

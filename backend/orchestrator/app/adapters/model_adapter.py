@@ -34,10 +34,7 @@ class ModelAdapter:
         self.api_key = api_key
 
     def send(
-        self,
-        prompt: str,
-        context: Optional[Dict[str, Any]] = None,
-        model_hint: Optional[str] = None
+        self, prompt: str, context: Optional[Dict[str, Any]] = None, model_hint: Optional[str] = None
     ) -> Dict[str, Any]:
         """
         Send a prompt to the LLM provider.
@@ -60,7 +57,7 @@ class ModelAdapter:
             - Files > 32 KB are rejected
         """
         # Validate prompt size
-        prompt_size_kb = len(prompt.encode('utf-8')) / 1024
+        prompt_size_kb = len(prompt.encode("utf-8")) / 1024
         if prompt_size_kb > 100:  # 100 KB limit
             return {
                 "error": f"Prompt too large: {prompt_size_kb:.1f} KB (max 100 KB)",
@@ -68,7 +65,7 @@ class ModelAdapter:
                 "model": model_hint or f"{self.provider}-unknown",
                 "provider": self.provider,
                 "usage": {"prompt_tokens": 0, "completion_tokens": 0},
-                "cost": 0.0
+                "cost": 0.0,
             }
 
         # Redact sensitive information
@@ -85,7 +82,7 @@ class ModelAdapter:
                         "model": model_hint or f"{self.provider}-unknown",
                         "provider": self.provider,
                         "usage": {"prompt_tokens": 0, "completion_tokens": 0},
-                        "cost": 0.0
+                        "cost": 0.0,
                     }
 
         # Stub: Return deterministic response
@@ -102,7 +99,7 @@ class ModelAdapter:
                 "model": "unknown",
                 "provider": self.provider,
                 "usage": {"prompt_tokens": 0, "completion_tokens": 0},
-                "cost": 0.0
+                "cost": 0.0,
             }
 
     def redact(self, text: str) -> str:
@@ -123,29 +120,24 @@ class ModelAdapter:
             Redacted text with sensitive info replaced with [REDACTED]
         """
         # API keys
-        text = re.sub(r'sk-[a-zA-Z0-9]{32,}', '[REDACTED_API_KEY]', text)
-        text = re.sub(r'api[_-]?key["\s]*[:=]["\s]*[a-zA-Z0-9]{16,}', '[REDACTED_API_KEY]', text, flags=re.IGNORECASE)
+        text = re.sub(r"sk-[a-zA-Z0-9]{32,}", "[REDACTED_API_KEY]", text)
+        text = re.sub(r'api[_-]?key["\s]*[:=]["\s]*[a-zA-Z0-9]{16,}', "[REDACTED_API_KEY]", text, flags=re.IGNORECASE)
 
         # Passwords
-        text = re.sub(r'password["\s]*[:=]["\s]*[^\s"]+', 'password=[REDACTED]', text, flags=re.IGNORECASE)
+        text = re.sub(r'password["\s]*[:=]["\s]*[^\s"]+', "password=[REDACTED]", text, flags=re.IGNORECASE)
 
         # Email addresses
-        text = re.sub(r'\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Z|a-z]{2,}\b', '[REDACTED_EMAIL]', text)
+        text = re.sub(r"\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Z|a-z]{2,}\b", "[REDACTED_EMAIL]", text)
 
         # Credit cards (simple pattern)
-        text = re.sub(r'\b\d{4}[\s-]?\d{4}[\s-]?\d{4}[\s-]?\d{4}\b', '[REDACTED_CC]', text)
+        text = re.sub(r"\b\d{4}[\s-]?\d{4}[\s-]?\d{4}[\s-]?\d{4}\b", "[REDACTED_CC]", text)
 
         # SSN
-        text = re.sub(r'\b\d{3}-\d{2}-\d{4}\b', '[REDACTED_SSN]', text)
+        text = re.sub(r"\b\d{3}-\d{2}-\d{4}\b", "[REDACTED_SSN]", text)
 
         return text
 
-    def _send_local(
-        self,
-        prompt: str,
-        context: Optional[Dict[str, Any]],
-        model_hint: Optional[str]
-    ) -> Dict[str, Any]:
+    def _send_local(self, prompt: str, context: Optional[Dict[str, Any]], model_hint: Optional[str]) -> Dict[str, Any]:
         """Local stub implementation."""
         response_text = f"""Based on the task described, here is a plan:
 
@@ -163,20 +155,12 @@ Actual implementation: {context.get('task_type', 'general')} task processing.
             "text": response_text,
             "model": model_hint or "local-stub-v1",
             "provider": "local",
-            "usage": {
-                "prompt_tokens": len(prompt.split()),
-                "completion_tokens": len(response_text.split())
-            },
+            "usage": {"prompt_tokens": len(prompt.split()), "completion_tokens": len(response_text.split())},
             "cost": 0.0,
-            "timestamp": datetime.now().isoformat()
+            "timestamp": datetime.now().isoformat(),
         }
 
-    def _send_openai(
-        self,
-        prompt: str,
-        context: Optional[Dict[str, Any]],
-        model_hint: Optional[str]
-    ) -> Dict[str, Any]:
+    def _send_openai(self, prompt: str, context: Optional[Dict[str, Any]], model_hint: Optional[str]) -> Dict[str, Any]:
         """OpenAI stub implementation."""
         # TODO: Implement real OpenAI API call
         # from openai import OpenAI
@@ -189,14 +173,11 @@ Actual implementation: {context.get('task_type', 'general')} task processing.
             "provider": "openai",
             "usage": {"prompt_tokens": 100, "completion_tokens": 50},
             "cost": 0.015,  # Estimated
-            "timestamp": datetime.now().isoformat()
+            "timestamp": datetime.now().isoformat(),
         }
 
     def _send_anthropic(
-        self,
-        prompt: str,
-        context: Optional[Dict[str, Any]],
-        model_hint: Optional[str]
+        self, prompt: str, context: Optional[Dict[str, Any]], model_hint: Optional[str]
     ) -> Dict[str, Any]:
         """Anthropic stub implementation."""
         # TODO: Implement real Anthropic API call
@@ -210,5 +191,5 @@ Actual implementation: {context.get('task_type', 'general')} task processing.
             "provider": "anthropic",
             "usage": {"prompt_tokens": 100, "completion_tokens": 50},
             "cost": 0.010,  # Estimated
-            "timestamp": datetime.now().isoformat()
+            "timestamp": datetime.now().isoformat(),
         }

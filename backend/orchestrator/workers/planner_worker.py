@@ -16,19 +16,19 @@ Run with:
 import sys
 import time
 import argparse
-import asyncio
 from datetime import datetime
 from pathlib import Path
-from typing import Dict, Any, Optional
+from typing import Dict, Any
 
 # Add parent directory to path
 sys.path.insert(0, str(Path(__file__).parent.parent))
 
-from app.db import get_db_context
-from app.crud import list_sessions, update_session_status
-from app.models import SessionStatus
-from app.adapters.model_adapter import ModelAdapter
-from prompts.planner_prompt import render_planner_prompt
+# imports must follow the sys.path bootstrap above
+from app.db import get_db_context  # noqa: E402
+from app.crud import list_sessions, update_session_status  # noqa: E402
+from app.models import SessionStatus  # noqa: E402
+from app.adapters.model_adapter import ModelAdapter  # noqa: E402
+from prompts.planner_prompt import render_planner_prompt  # noqa: E402
 
 
 class PlannerWorker:
@@ -89,9 +89,9 @@ class PlannerWorker:
                         "session_id": session_id,
                         "task_type": "planning",
                         "title": session.title,
-                        "description": session.description
+                        "description": session.description,
                     },
-                    model_hint=session.model_hint
+                    model_hint=session.model_hint,
                 )
 
                 if "error" in response:
@@ -99,10 +99,7 @@ class PlannerWorker:
 
                     if not self.dry_run:
                         update_session_status(
-                            db,
-                            session_id,
-                            SessionStatus.FAILED,
-                            output_json={"error": response["error"]}
+                            db, session_id, SessionStatus.FAILED, output_json={"error": response["error"]}
                         )
 
                     return False
@@ -120,7 +117,7 @@ class PlannerWorker:
                         session_id,
                         SessionStatus.COMPLETED,
                         output_json=output,
-                        actual_cost=response.get("cost", 0.0)
+                        actual_cost=response.get("cost", 0.0),
                     )
 
                 print(f"  ✓ Session {session_id} completed")
@@ -132,12 +129,7 @@ class PlannerWorker:
                 print(f"  Error processing session: {e}")
 
                 if not self.dry_run:
-                    update_session_status(
-                        db,
-                        session_id,
-                        SessionStatus.FAILED,
-                        output_json={"error": str(e)}
-                    )
+                    update_session_status(db, session_id, SessionStatus.FAILED, output_json={"error": str(e)})
 
                 return False
 
@@ -164,7 +156,7 @@ class PlannerWorker:
             "plan_steps": self._extract_steps(text),
             "suggested_patches": [],  # TODO: Extract from response
             "confidence": 0.8,  # TODO: Parse from response
-            "rationale": text[:500]  # First 500 chars as rationale
+            "rationale": text[:500],  # First 500 chars as rationale
         }
 
         return output
@@ -180,14 +172,14 @@ class PlannerWorker:
             List of step descriptions
         """
         steps = []
-        lines = text.split('\n')
+        lines = text.split("\n")
 
         for line in lines:
             line = line.strip()
             # Look for numbered steps: "1.", "1)", "Step 1:", etc.
             if any(line.startswith(f"{i}.") or line.startswith(f"{i})") for i in range(1, 20)):
                 # Remove number prefix
-                step = line.split('.', 1)[-1].split(')', 1)[-1].strip()
+                step = line.split(".", 1)[-1].split(")", 1)[-1].strip()
                 if step:
                     steps.append(step)
 
@@ -204,11 +196,7 @@ class PlannerWorker:
 
         with get_db_context() as db:
             # Get approved sessions
-            approved_sessions = list_sessions(
-                db,
-                limit=10,
-                status=SessionStatus.APPROVED
-            )
+            approved_sessions = list_sessions(db, limit=10, status=SessionStatus.APPROVED)
 
             if not approved_sessions:
                 print("No approved sessions found")
@@ -234,11 +222,7 @@ class PlannerWorker:
         try:
             while True:
                 with get_db_context() as db:
-                    approved_sessions = list_sessions(
-                        db,
-                        limit=10,
-                        status=SessionStatus.APPROVED
-                    )
+                    approved_sessions = list_sessions(db, limit=10, status=SessionStatus.APPROVED)
 
                     if approved_sessions:
                         print(f"\n[{datetime.now().strftime('%H:%M:%S')}] Found {len(approved_sessions)} session(s)")
@@ -259,38 +243,21 @@ def main():
     """CLI entry point."""
     parser = argparse.ArgumentParser(description="Planner worker for orchestrator")
 
-    parser.add_argument(
-        "--once",
-        action="store_true",
-        help="Process approved sessions once and exit"
-    )
+    parser.add_argument("--once", action="store_true", help="Process approved sessions once and exit")
 
-    parser.add_argument(
-        "--continuous",
-        action="store_true",
-        help="Run continuously, polling for sessions"
-    )
+    parser.add_argument("--continuous", action="store_true", help="Run continuously, polling for sessions")
 
-    parser.add_argument(
-        "--poll-interval",
-        type=int,
-        default=5,
-        help="Polling interval in seconds (default: 5)"
-    )
+    parser.add_argument("--poll-interval", type=int, default=5, help="Polling interval in seconds (default: 5)")
 
     parser.add_argument(
         "--provider",
         type=str,
         default="local",
         choices=["local", "openai", "anthropic"],
-        help="Model provider to use (default: local)"
+        help="Model provider to use (default: local)",
     )
 
-    parser.add_argument(
-        "--dry-run",
-        action="store_true",
-        help="Don't update database, just simulate"
-    )
+    parser.add_argument("--dry-run", action="store_true", help="Don't update database, just simulate")
 
     args = parser.parse_args()
 

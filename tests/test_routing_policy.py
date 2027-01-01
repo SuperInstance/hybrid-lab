@@ -5,8 +5,6 @@ Tests the intelligent routing system that directs tasks to appropriate providers
 based on task complexity (cheap → local, expensive → cloud).
 """
 
-import os
-import pytest
 from backend.app.config import RoutingPolicy, TaskType
 
 
