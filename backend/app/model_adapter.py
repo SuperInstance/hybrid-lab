@@ -20,6 +20,7 @@ from enum import Enum
 
 class ModelProvider(str, Enum):
     """Supported model providers."""
+
     OPENAI = "openai"
     ANTHROPIC = "anthropic"
     GEMINI = "gemini"
@@ -59,9 +60,7 @@ class ModelAdapter:
 
         # Determine provider (may be overridden by routing policy)
         self._explicit_provider = provider
-        self.provider = ModelProvider(
-            provider or os.getenv("MODEL_PROVIDER", "local")
-        )
+        self.provider = ModelProvider(provider or os.getenv("MODEL_PROVIDER", "local"))
 
         # TODO: Initialize API clients based on provider
         # self._init_clients()
@@ -97,11 +96,7 @@ class ModelAdapter:
             pass
 
     def send(
-        self,
-        prompt: str,
-        context: Optional[Dict[str, Any]] = None,
-        model_hint: Optional[str] = None,
-        **kwargs
+        self, prompt: str, context: Optional[Dict[str, Any]] = None, model_hint: Optional[str] = None, **kwargs
     ) -> Dict[str, Any]:
         """
         Synchronous send method for orchestrator compatibility.
@@ -127,9 +122,7 @@ class ModelAdapter:
         # Use routing policy if enabled and no explicit provider
         if self.settings.ROUTING_ENABLED and not self._explicit_provider:
             task_type = self.routing_policy.infer_task_type(context, model_hint)
-            routed_provider = self.routing_policy.get_provider_for_task(
-                task_type, default_provider=self.provider.value
-            )
+            routed_provider = self.routing_policy.get_provider_for_task(task_type, default_provider=self.provider.value)
             self.provider = ModelProvider(routed_provider)
 
         # Override with FORCE_LOCAL if set
@@ -170,9 +163,7 @@ class ModelAdapter:
             loop = asyncio.new_event_loop()
             asyncio.set_event_loop(loop)
 
-        result = loop.run_until_complete(
-            self.generate_text(redacted_prompt, model_hint=model_hint, **kwargs)
-        )
+        result = loop.run_until_complete(self.generate_text(redacted_prompt, model_hint=model_hint, **kwargs))
 
         # Record actual cost
         actual_cost = result.get("cost", estimated_cost)
@@ -212,7 +203,7 @@ class ModelAdapter:
         # Passwords
         text = re.sub(
             r'password["\s]*[:=]["\s]*[^\s"]+',
-            'password=[REDACTED]',
+            "password=[REDACTED]",
             text,
             flags=re.IGNORECASE,
         )
@@ -274,12 +265,7 @@ class ModelAdapter:
         cost_per_1k = costs_per_1k.get(provider, 0.0)
         return (estimated_tokens / 1000) * cost_per_1k
 
-    async def generate_text(
-        self,
-        prompt: str,
-        model_hint: Optional[str] = None,
-        **kwargs
-    ) -> Dict[str, Any]:
+    async def generate_text(self, prompt: str, model_hint: Optional[str] = None, **kwargs) -> Dict[str, Any]:
         """
         Generate text completion from the configured provider.
 
@@ -307,10 +293,7 @@ class ModelAdapter:
             raise ValueError(f"Unsupported provider: {self.provider}")
 
     async def stream_text(
-        self,
-        prompt: str,
-        model_hint: Optional[str] = None,
-        **kwargs
+        self, prompt: str, model_hint: Optional[str] = None, **kwargs
     ) -> AsyncGenerator[Dict[str, Any], None]:
         """
         Stream text completion from the configured provider.
@@ -340,11 +323,7 @@ class ModelAdapter:
         else:
             raise ValueError(f"Unsupported provider: {self.provider}")
 
-    async def call_tool(
-        self,
-        tool_name: str,
-        payload: Dict[str, Any]
-    ) -> Dict[str, Any]:
+    async def call_tool(self, tool_name: str, payload: Dict[str, Any]) -> Dict[str, Any]:
         """
         Call a tool/function (vision, audio, etc.) via the model provider.
 
@@ -382,7 +361,7 @@ class ModelAdapter:
                     "error": f"Unknown tool: {tool_name}",
                     "tool_name": tool_name,
                     "success": False,
-                    "provider": self.provider.value
+                    "provider": self.provider.value,
                 }
         except Exception as e:
             return {
@@ -390,14 +369,10 @@ class ModelAdapter:
                 "error": str(e),
                 "tool_name": tool_name,
                 "success": False,
-                "provider": self.provider.value
+                "provider": self.provider.value,
             }
 
-    async def _call_vision_tool(
-        self,
-        tool_name: str,
-        payload: Dict[str, Any]
-    ) -> Dict[str, Any]:
+    async def _call_vision_tool(self, tool_name: str, payload: Dict[str, Any]) -> Dict[str, Any]:
         """
         Route vision tool calls to the vision module.
 
@@ -419,7 +394,7 @@ class ModelAdapter:
                     "result": None,
                     "error": "Missing 'path' or 'image_path' in payload",
                     "tool_name": tool_name,
-                    "success": False
+                    "success": False,
                 }
 
             result = classifier.predict(image_path)
@@ -427,7 +402,7 @@ class ModelAdapter:
                 "result": result,
                 "tool_name": tool_name,
                 "success": "error" not in result,
-                "provider": self.provider.value
+                "provider": self.provider.value,
             }
 
         elif tool_name == "vision.train":
@@ -440,7 +415,7 @@ class ModelAdapter:
                     "result": None,
                     "error": "Missing 'dataset_path' in payload",
                     "tool_name": tool_name,
-                    "success": False
+                    "success": False,
                 }
 
             result = classifier.train(dataset_path, epochs=epochs, batch_size=batch_size)
@@ -448,7 +423,7 @@ class ModelAdapter:
                 "result": result,
                 "tool_name": tool_name,
                 "success": result.get("status") == "success",
-                "provider": self.provider.value
+                "provider": self.provider.value,
             }
 
         elif tool_name == "vision.evaluate":
@@ -459,7 +434,7 @@ class ModelAdapter:
                     "result": None,
                     "error": "Missing 'test_dataset_path' in payload",
                     "tool_name": tool_name,
-                    "success": False
+                    "success": False,
                 }
 
             result = classifier.evaluate(test_dataset_path)
@@ -467,7 +442,7 @@ class ModelAdapter:
                 "result": result,
                 "tool_name": tool_name,
                 "success": result.get("status") == "success",
-                "provider": self.provider.value
+                "provider": self.provider.value,
             }
 
         else:
@@ -475,14 +450,10 @@ class ModelAdapter:
                 "result": None,
                 "error": f"Unknown vision tool: {tool_name}",
                 "tool_name": tool_name,
-                "success": False
+                "success": False,
             }
 
-    async def _call_audio_tool(
-        self,
-        tool_name: str,
-        payload: Dict[str, Any]
-    ) -> Dict[str, Any]:
+    async def _call_audio_tool(self, tool_name: str, payload: Dict[str, Any]) -> Dict[str, Any]:
         """
         Route audio tool calls to the audio module.
 
@@ -505,7 +476,7 @@ class ModelAdapter:
                     "result": None,
                     "error": "Missing 'path' or 'audio_path' in payload",
                     "tool_name": tool_name,
-                    "success": False
+                    "success": False,
                 }
 
             result = audio.transcribe(audio_path, model_hint=model_hint, language=language)
@@ -513,7 +484,7 @@ class ModelAdapter:
                 "result": result,
                 "tool_name": tool_name,
                 "success": "error" not in result,
-                "provider": self.provider.value
+                "provider": self.provider.value,
             }
 
         elif tool_name == "audio.diarize":
@@ -526,7 +497,7 @@ class ModelAdapter:
                     "result": None,
                     "error": "Missing 'path' or 'audio_path' in payload",
                     "tool_name": tool_name,
-                    "success": False
+                    "success": False,
                 }
 
             result = audio.diarize(audio_path, min_speakers=min_speakers, max_speakers=max_speakers)
@@ -534,7 +505,7 @@ class ModelAdapter:
                 "result": result,
                 "tool_name": tool_name,
                 "success": "error" not in result,
-                "provider": self.provider.value
+                "provider": self.provider.value,
             }
 
         elif tool_name == "audio.features":
@@ -545,7 +516,7 @@ class ModelAdapter:
                     "result": None,
                     "error": "Missing 'path' or 'audio_path' in payload",
                     "tool_name": tool_name,
-                    "success": False
+                    "success": False,
                 }
 
             result = audio.extract_audio_features(audio_path)
@@ -553,7 +524,7 @@ class ModelAdapter:
                 "result": result,
                 "tool_name": tool_name,
                 "success": "error" not in result,
-                "provider": self.provider.value
+                "provider": self.provider.value,
             }
 
         else:
@@ -561,17 +532,12 @@ class ModelAdapter:
                 "result": None,
                 "error": f"Unknown audio tool: {tool_name}",
                 "tool_name": tool_name,
-                "success": False
+                "success": False,
             }
 
     # OpenAI provider implementations
 
-    async def _generate_openai(
-        self,
-        prompt: str,
-        model_hint: Optional[str] = None,
-        **kwargs
-    ) -> Dict[str, Any]:
+    async def _generate_openai(self, prompt: str, model_hint: Optional[str] = None, **kwargs) -> Dict[str, Any]:
         """Generate text using OpenAI API."""
         # TODO: Implement OpenAI API call
         # Example:
@@ -613,10 +579,7 @@ class ModelAdapter:
         }
 
     async def _stream_openai(
-        self,
-        prompt: str,
-        model_hint: Optional[str] = None,
-        **kwargs
+        self, prompt: str, model_hint: Optional[str] = None, **kwargs
     ) -> AsyncGenerator[Dict[str, Any], None]:
         """Stream text using OpenAI API."""
         # TODO: Implement OpenAI streaming
@@ -638,12 +601,7 @@ class ModelAdapter:
 
     # Anthropic provider implementations
 
-    async def _generate_anthropic(
-        self,
-        prompt: str,
-        model_hint: Optional[str] = None,
-        **kwargs
-    ) -> Dict[str, Any]:
+    async def _generate_anthropic(self, prompt: str, model_hint: Optional[str] = None, **kwargs) -> Dict[str, Any]:
         """Generate text using Anthropic API."""
         # TODO: Implement Anthropic API call
         # response = await self.anthropic_client.messages.create(
@@ -683,10 +641,7 @@ class ModelAdapter:
         }
 
     async def _stream_anthropic(
-        self,
-        prompt: str,
-        model_hint: Optional[str] = None,
-        **kwargs
+        self, prompt: str, model_hint: Optional[str] = None, **kwargs
     ) -> AsyncGenerator[Dict[str, Any], None]:
         """Stream text using Anthropic API."""
         # TODO: Implement Anthropic streaming
@@ -704,12 +659,7 @@ class ModelAdapter:
 
     # Gemini provider implementations
 
-    async def _generate_gemini(
-        self,
-        prompt: str,
-        model_hint: Optional[str] = None,
-        **kwargs
-    ) -> Dict[str, Any]:
+    async def _generate_gemini(self, prompt: str, model_hint: Optional[str] = None, **kwargs) -> Dict[str, Any]:
         """Generate text using Google Gemini API."""
         # TODO: Implement Gemini API call
         # response = await self.gemini_client.generate_content_async(
@@ -751,10 +701,7 @@ class ModelAdapter:
         }
 
     async def _stream_gemini(
-        self,
-        prompt: str,
-        model_hint: Optional[str] = None,
-        **kwargs
+        self, prompt: str, model_hint: Optional[str] = None, **kwargs
     ) -> AsyncGenerator[Dict[str, Any], None]:
         """Stream text using Google Gemini API."""
         # TODO: Implement Gemini streaming
@@ -772,12 +719,7 @@ class ModelAdapter:
 
     # Local provider implementations
 
-    async def _generate_local(
-        self,
-        prompt: str,
-        model_hint: Optional[str] = None,
-        **kwargs
-    ) -> Dict[str, Any]:
+    async def _generate_local(self, prompt: str, model_hint: Optional[str] = None, **kwargs) -> Dict[str, Any]:
         """Generate text using local model."""
         # Import local model stub
         from models.local_model import generate_local
@@ -793,10 +735,7 @@ class ModelAdapter:
         }
 
     async def _stream_local(
-        self,
-        prompt: str,
-        model_hint: Optional[str] = None,
-        **kwargs
+        self, prompt: str, model_hint: Optional[str] = None, **kwargs
     ) -> AsyncGenerator[Dict[str, Any], None]:
         """Stream text using local model."""
         # Import local model stub

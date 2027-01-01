@@ -30,25 +30,21 @@ BLOCKING CALL ANALYSIS:
 
 import time
 import asyncio
-from typing import Dict, Any, List, Optional
+from typing import Dict, Any, List
 from celery import Celery, Task
 from celery.utils.log import get_task_logger
 
 logger = get_task_logger(__name__)
 
 # Initialize Celery app
-app = Celery(
-    'hybrid-lab-workers',
-    broker='redis://localhost:6379/0',
-    backend='redis://localhost:6379/0'
-)
+app = Celery("hybrid-lab-workers", broker="redis://localhost:6379/0", backend="redis://localhost:6379/0")
 
 # Configure Celery
 app.conf.update(
-    task_serializer='json',
-    accept_content=['json'],
-    result_serializer='json',
-    timezone='UTC',
+    task_serializer="json",
+    accept_content=["json"],
+    result_serializer="json",
+    timezone="UTC",
     enable_utc=True,
     # Performance tuning
     worker_prefetch_multiplier=1,  # Reduce prefetch for long-running tasks
@@ -57,7 +53,7 @@ app.conf.update(
 )
 
 
-@app.task(name='workers.tasks.process_agent_run')
+@app.task(name="workers.tasks.process_agent_run")
 def process_agent_run(run_id: str, config: dict) -> dict:
     """
     Process an agent run asynchronously.
@@ -82,16 +78,13 @@ def process_agent_run(run_id: str, config: dict) -> dict:
         "run_id": run_id,
         "status": "completed",
         "outputs": {},
-        "metrics": {
-            "duration_seconds": 0,
-            "tokens_used": 0
-        }
+        "metrics": {"duration_seconds": 0, "tokens_used": 0},
     }
 
     return result
 
 
-@app.task(name='workers.tasks.run_inference')
+@app.task(name="workers.tasks.run_inference")
 def run_inference(model_id: str, inputs: dict) -> dict:
     """
     Run model inference asynchronously.
@@ -116,14 +109,10 @@ def run_inference(model_id: str, inputs: dict) -> dict:
     """
     # TODO: Implement model inference
     logger.info(f"Running inference with model {model_id}")
-    return {
-        "model_id": model_id,
-        "outputs": {},
-        "confidence": 0.0
-    }
+    return {"model_id": model_id, "outputs": {}, "confidence": 0.0}
 
 
-@app.task(name='workers.tasks.process_data')
+@app.task(name="workers.tasks.process_data")
 def process_data(data_id: str, operations: list) -> dict:
     """
     Process data with specified operations.
@@ -147,14 +136,10 @@ def process_data(data_id: str, operations: list) -> dict:
     """
     # TODO: Implement data processing pipeline
     logger.info(f"Processing data {data_id} with operations: {operations}")
-    return {
-        "data_id": data_id,
-        "status": "processed",
-        "output_location": ""
-    }
+    return {"data_id": data_id, "status": "processed", "output_location": ""}
 
 
-@app.task(name='workers.tasks.health_check')
+@app.task(name="workers.tasks.health_check")
 def health_check() -> dict:
     """
     Worker health check task.
@@ -164,13 +149,10 @@ def health_check() -> dict:
     Returns:
         Health status information.
     """
-    return {
-        "status": "healthy",
-        "worker": "hybrid-lab-worker"
-    }
+    return {"status": "healthy", "worker": "hybrid-lab-worker"}
 
 
-@app.task(name='workers.tasks.run_writer_team_task', bind=True)
+@app.task(name="workers.tasks.run_writer_team_task", bind=True)
 def run_writer_team_task(self, input_json: dict) -> dict:
     """
     Run the writer team workflow asynchronously.
@@ -222,12 +204,8 @@ def run_writer_team_task(self, input_json: dict) -> dict:
         # Update task state to indicate processing
         # BLOCKING: Redis write (~5-10ms)
         self.update_state(
-            state='PROCESSING',
-            meta={
-                'status': 'Running writer team workflow',
-                'progress': 0,
-                'stage': 'initialization'
-            }
+            state="PROCESSING",
+            meta={"status": "Running writer team workflow", "progress": 0, "stage": "initialization"},
         )
 
         # BLOCKING: Main execution (stub: <1ms, real LLM: 5-30s)
@@ -235,9 +213,9 @@ def run_writer_team_task(self, input_json: dict) -> dict:
         result = run_writer_team(input_json)
 
         # Add task metadata
-        result['task_id'] = self.request.id
-        result['metadata']['task_status'] = 'SUCCESS'
-        result['metadata']['execution_time'] = time.time() - start_time
+        result["task_id"] = self.request.id
+        result["metadata"]["task_status"] = "SUCCESS"
+        result["metadata"]["execution_time"] = time.time() - start_time
 
         logger.info(f"Writer team task completed in {result['metadata']['execution_time']:.2f}s")
 
@@ -246,18 +224,13 @@ def run_writer_team_task(self, input_json: dict) -> dict:
     except Exception as e:
         # Update task state on error
         logger.error(f"Writer team task failed: {str(e)}")
-        self.update_state(
-            state='FAILURE',
-            meta={'error': str(e), 'execution_time': time.time() - start_time}
-        )
+        self.update_state(state="FAILURE", meta={"error": str(e), "execution_time": time.time() - start_time})
         raise
 
 
-@app.task(name='workers.tasks.run_writer_team_batch_task', bind=True)
+@app.task(name="workers.tasks.run_writer_team_batch_task", bind=True)
 def run_writer_team_batch_task(
-    self,
-    batch_inputs: List[Dict[str, Any]],
-    parallel: bool = False
+    self, batch_inputs: List[Dict[str, Any]], parallel: bool = False
 ) -> List[Dict[str, Any]]:
     """
     Run writer team workflow on a batch of inputs.
@@ -323,8 +296,7 @@ def run_writer_team_batch_task(
     except Exception as e:
         logger.error(f"Batch task failed: {str(e)}")
         self.update_state(
-            state='FAILURE',
-            meta={'error': str(e), 'completed': len(results), 'total': len(batch_inputs)}
+            state="FAILURE", meta={"error": str(e), "completed": len(results), "total": len(batch_inputs)}
         )
         raise
 
@@ -351,13 +323,13 @@ def _run_batch_sequential(task: Task, batch_inputs: List[Dict[str, Any]]) -> Lis
     for idx, input_data in enumerate(batch_inputs):
         # Update progress
         task.update_state(
-            state='PROCESSING',
+            state="PROCESSING",
             meta={
-                'status': f'Processing item {idx + 1}/{total}',
-                'progress': int((idx / total) * 100),
-                'completed': idx,
-                'total': total
-            }
+                "status": f"Processing item {idx + 1}/{total}",
+                "progress": int((idx / total) * 100),
+                "completed": idx,
+                "total": total,
+            },
         )
 
         # BLOCKING: Process one item
@@ -430,13 +402,13 @@ async def _run_batch_async(task: Task, batch_inputs: List[Dict[str, Any]]) -> Li
         await loop.run_in_executor(
             None,
             task.update_state,
-            'PROCESSING',
+            "PROCESSING",
             {
-                'status': f'Completed item {idx + 1}/{total}',
-                'progress': int(((idx + 1) / total) * 100),
-                'completed': idx + 1,
-                'total': total
-            }
+                "status": f"Completed item {idx + 1}/{total}",
+                "progress": int(((idx + 1) / total) * 100),
+                "completed": idx + 1,
+                "total": total,
+            },
         )
 
         return result
@@ -457,12 +429,9 @@ async def _run_batch_async(task: Task, batch_inputs: List[Dict[str, Any]]) -> Li
     return valid_results
 
 
-@app.task(name='workers.tasks.simulate_large_job', bind=True)
+@app.task(name="workers.tasks.simulate_large_job", bind=True)
 def simulate_large_job(
-    self,
-    num_items: int = 10,
-    item_delay_ms: int = 100,
-    simulate_errors: bool = False
+    self, num_items: int = 10, item_delay_ms: int = 100, simulate_errors: bool = False
 ) -> Dict[str, Any]:
     """
     Simulate a large job for testing and profiling.
@@ -498,13 +467,13 @@ def simulate_large_job(
         # Update progress every 10% or every item for small jobs
         if i % max(1, num_items // 10) == 0:
             self.update_state(
-                state='PROCESSING',
+                state="PROCESSING",
                 meta={
-                    'status': f'Processing item {i + 1}/{num_items}',
-                    'progress': int((i / num_items) * 100),
-                    'processed': processed,
-                    'failed': failed
-                }
+                    "status": f"Processing item {i + 1}/{num_items}",
+                    "progress": int((i / num_items) * 100),
+                    "processed": processed,
+                    "failed": failed,
+                },
             )
 
         # Simulate blocking I/O (e.g., API call)
@@ -520,15 +489,17 @@ def simulate_large_job(
     total_time = time.time() - start_time
 
     result = {
-        'total_items': num_items,
-        'processed': processed,
-        'failed': failed,
-        'total_time': total_time,
-        'avg_time_per_item': total_time / num_items if num_items > 0 else 0,
-        'items_per_second': num_items / total_time if total_time > 0 else 0
+        "total_items": num_items,
+        "processed": processed,
+        "failed": failed,
+        "total_time": total_time,
+        "avg_time_per_item": total_time / num_items if num_items > 0 else 0,
+        "items_per_second": num_items / total_time if total_time > 0 else 0,
     }
 
-    logger.info(f"Large job completed: {processed}/{num_items} in {total_time:.2f}s "
-                f"({result['items_per_second']:.2f} items/s)")
+    logger.info(
+        f"Large job completed: {processed}/{num_items} in {total_time:.2f}s "
+        f"({result['items_per_second']:.2f} items/s)"
+    )
 
     return result

@@ -11,16 +11,13 @@ Usage:
 """
 
 import argparse
-import json
 import os
 import subprocess
 import tempfile
 import time
-import uuid
 from contextlib import contextmanager
 from datetime import datetime
-from pathlib import Path
-from typing import Dict, List, Optional, Tuple
+from typing import Dict, List, Optional
 
 from app.adapters.model_adapter import ModelAdapter
 from app.db import SessionLocal
@@ -43,12 +40,7 @@ class ExecutorWorker:
     7. Update session status with results
     """
 
-    def __init__(
-        self,
-        provider: str = "local",
-        dry_run: bool = False,
-        workspace_dir: Optional[str] = None
-    ):
+    def __init__(self, provider: str = "local", dry_run: bool = False, workspace_dir: Optional[str] = None):
         """
         Initialize executor worker.
 
@@ -63,7 +55,7 @@ class ExecutorWorker:
         self.workspace_dir = workspace_dir or tempfile.mkdtemp(prefix="executor_ws_")
         self.processed_count = 0
 
-        print(f"Executor Worker initialized:")
+        print("Executor Worker initialized:")
         print(f"  Provider: {self.provider}")
         print(f"  Workspace: {self.workspace_dir}")
         print(f"  Dry run: {self.dry_run}")
@@ -84,7 +76,7 @@ class ExecutorWorker:
             session = get_session(db, session_id)
 
             if not session:
-                print(f"  ✗ Session not found")
+                print("  ✗ Session not found")
                 return False
 
             # Check if planner completed
@@ -93,7 +85,7 @@ class ExecutorWorker:
                 return False
 
             if not session.output_json or "plan_steps" not in session.output_json:
-                print(f"  ✗ No plan_steps found in output_json")
+                print("  ✗ No plan_steps found in output_json")
                 return False
 
             print(f"  Title: {session.title}")
@@ -105,42 +97,46 @@ class ExecutorWorker:
 
             try:
                 # Generate patches
-                print(f"  [1/4] Generating patches...")
+                print("  [1/4] Generating patches...")
                 patches = self._generate_patches(session)
 
                 if "error" in patches:
                     print(f"  ✗ Patch generation failed: {patches['error']}")
                     if not self.dry_run:
                         update_session_status(
-                            db, session_id, SessionStatus.FAILED,
-                            output_json={**session.output_json, "executor_error": patches["error"]}
+                            db,
+                            session_id,
+                            SessionStatus.FAILED,
+                            output_json={**session.output_json, "executor_error": patches["error"]},
                         )
                     return False
 
                 print(f"  ✓ Generated {len(patches.get('patches', []))} patch(es)")
 
                 # Create git sandbox
-                print(f"  [2/4] Creating git sandbox...")
+                print("  [2/4] Creating git sandbox...")
                 sandbox_path = self._create_git_sandbox(session_id)
                 print(f"  ✓ Sandbox: {sandbox_path}")
 
                 # Apply patches
-                print(f"  [3/4] Applying patches...")
+                print("  [3/4] Applying patches...")
                 apply_result = self._apply_patches(sandbox_path, patches.get("patches", []))
 
                 if not apply_result["success"]:
                     print(f"  ✗ Patch application failed: {apply_result['error']}")
                     if not self.dry_run:
                         update_session_status(
-                            db, session_id, SessionStatus.FAILED,
-                            output_json={**session.output_json, "executor_error": apply_result["error"]}
+                            db,
+                            session_id,
+                            SessionStatus.FAILED,
+                            output_json={**session.output_json, "executor_error": apply_result["error"]},
                         )
                     return False
 
                 print(f"  ✓ Applied {apply_result['applied_count']} patch(es)")
 
                 # Run tests
-                print(f"  [4/4] Running tests...")
+                print("  [4/4] Running tests...")
                 test_result = self._run_tests(sandbox_path)
 
                 print(f"  ✓ Tests: {test_result['status']}")
@@ -155,8 +151,8 @@ class ExecutorWorker:
                         "applied_count": apply_result["applied_count"],
                         "test_result": test_result,
                         "sandbox_path": sandbox_path,
-                        "timestamp": datetime.now().isoformat()
-                    }
+                        "timestamp": datetime.now().isoformat(),
+                    },
                 }
 
                 final_status = SessionStatus.COMPLETED if test_result["status"] == "passed" else SessionStatus.FAILED
@@ -172,8 +168,10 @@ class ExecutorWorker:
                 print(f"  ✗ Exception: {str(e)}")
                 if not self.dry_run:
                     update_session_status(
-                        db, session_id, SessionStatus.FAILED,
-                        output_json={**session.output_json, "executor_error": str(e)}
+                        db,
+                        session_id,
+                        SessionStatus.FAILED,
+                        output_json={**session.output_json, "executor_error": str(e)},
                     )
                 return False
 
@@ -197,9 +195,9 @@ class ExecutorWorker:
                 "session_id": str(session.id),
                 "task_type": "code_generation",
                 "title": session.title,
-                "plan_steps": session.output_json.get("plan_steps", [])
+                "plan_steps": session.output_json.get("plan_steps", []),
             },
-            model_hint=session.model_hint
+            model_hint=session.model_hint,
         )
 
         if "error" in response:
@@ -212,7 +210,7 @@ class ExecutorWorker:
             "patches": patches,
             "model": response.get("model"),
             "provider": response.get("provider"),
-            "text": response.get("text", "")
+            "text": response.get("text", ""),
         }
 
     def _parse_patches_from_response(self, text: str) -> List[Dict]:
@@ -229,7 +227,7 @@ class ExecutorWorker:
             List of {file_path, content, action} dicts
         """
         patches = []
-        lines = text.split('\n')
+        lines = text.split("\n")
         current_file = None
         current_content = []
         in_code_block = False
@@ -239,11 +237,13 @@ class ExecutorWorker:
             if line.strip().startswith("# File:") or line.strip().startswith("## File:"):
                 # Save previous patch
                 if current_file and current_content:
-                    patches.append({
-                        "file_path": current_file,
-                        "content": '\n'.join(current_content),
-                        "action": "create"  # or "modify"
-                    })
+                    patches.append(
+                        {
+                            "file_path": current_file,
+                            "content": "\n".join(current_content),
+                            "action": "create",  # or "modify"
+                        }
+                    )
 
                 # Start new patch
                 current_file = line.split(":", 1)[-1].strip()
@@ -260,11 +260,7 @@ class ExecutorWorker:
 
         # Save last patch
         if current_file and current_content:
-            patches.append({
-                "file_path": current_file,
-                "content": '\n'.join(current_content),
-                "action": "create"
-            })
+            patches.append({"file_path": current_file, "content": "\n".join(current_content), "action": "create"})
 
         return patches
 
@@ -285,23 +281,25 @@ class ExecutorWorker:
         subprocess.run(["git", "init"], cwd=sandbox_path, check=True, capture_output=True)
         subprocess.run(
             ["git", "config", "user.email", "executor@hybrid-lab.local"],
-            cwd=sandbox_path, check=True, capture_output=True
+            cwd=sandbox_path,
+            check=True,
+            capture_output=True,
         )
         subprocess.run(
-            ["git", "config", "user.name", "Executor Worker"],
-            cwd=sandbox_path, check=True, capture_output=True
+            ["git", "config", "user.name", "Executor Worker"], cwd=sandbox_path, check=True, capture_output=True
         )
 
         # Create initial commit
         subprocess.run(
             ["git", "commit", "--allow-empty", "-m", "Initial commit"],
-            cwd=sandbox_path, check=True, capture_output=True
+            cwd=sandbox_path,
+            check=True,
+            capture_output=True,
         )
 
         # Create executor branch
         subprocess.run(
-            ["git", "checkout", "-b", f"executor-{session_id[:8]}"],
-            cwd=sandbox_path, check=True, capture_output=True
+            ["git", "checkout", "-b", f"executor-{session_id[:8]}"], cwd=sandbox_path, check=True, capture_output=True
         )
 
         return sandbox_path
@@ -328,7 +326,7 @@ class ExecutorWorker:
             os.makedirs(os.path.dirname(full_path), exist_ok=True)
 
             # Write file
-            with open(full_path, 'w') as f:
+            with open(full_path, "w") as f:
                 f.write(content)
 
             # Git add
@@ -340,7 +338,9 @@ class ExecutorWorker:
         if applied_count > 0:
             subprocess.run(
                 ["git", "commit", "-m", f"Apply {applied_count} patch(es)"],
-                cwd=sandbox_path, check=True, capture_output=True
+                cwd=sandbox_path,
+                check=True,
+                capture_output=True,
             )
 
         return {"success": True, "applied_count": applied_count}
@@ -359,21 +359,12 @@ class ExecutorWorker:
         pytest_path = os.path.join(sandbox_path, "tests")
 
         if not os.path.exists(pytest_path):
-            return {
-                "status": "skipped",
-                "message": "No tests directory found",
-                "passed": 0,
-                "failed": 0
-            }
+            return {"status": "skipped", "message": "No tests directory found", "passed": 0, "failed": 0}
 
         # Run pytest
         try:
             result = subprocess.run(
-                ["pytest", "tests", "-v", "--tb=short"],
-                cwd=sandbox_path,
-                capture_output=True,
-                text=True,
-                timeout=60
+                ["pytest", "tests", "-v", "--tb=short"], cwd=sandbox_path, capture_output=True, text=True, timeout=60
             )
 
             # Parse output
@@ -385,23 +376,13 @@ class ExecutorWorker:
                 "passed": passed,
                 "failed": failed,
                 "output": result.stdout[-1000:],  # Last 1000 chars
-                "returncode": result.returncode
+                "returncode": result.returncode,
             }
 
         except subprocess.TimeoutExpired:
-            return {
-                "status": "timeout",
-                "message": "Tests timed out after 60s",
-                "passed": 0,
-                "failed": 0
-            }
+            return {"status": "timeout", "message": "Tests timed out after 60s", "passed": 0, "failed": 0}
         except Exception as e:
-            return {
-                "status": "error",
-                "message": str(e),
-                "passed": 0,
-                "failed": 0
-            }
+            return {"status": "error", "message": str(e), "passed": 0, "failed": 0}
 
     @contextmanager
     def _get_db_context(self):
@@ -419,7 +400,7 @@ class ExecutorWorker:
         Returns:
             Number of sessions processed
         """
-        print(f"\n[Executor Worker] Running in single-shot mode")
+        print("\n[Executor Worker] Running in single-shot mode")
 
         with self._get_db_context() as db:
             # Find completed sessions (planner finished)
@@ -427,9 +408,9 @@ class ExecutorWorker:
 
             # Filter to only those with plan_steps (not already executed)
             pending_execution = [
-                s for s in completed_sessions
-                if s.output_json and "plan_steps" in s.output_json
-                and "executor_result" not in s.output_json
+                s
+                for s in completed_sessions
+                if s.output_json and "plan_steps" in s.output_json and "executor_result" not in s.output_json
             ]
 
             print(f"Found {len(pending_execution)} session(s) ready for execution")
@@ -473,47 +454,21 @@ class ExecutorWorker:
 
 def main():
     """CLI entry point."""
-    parser = argparse.ArgumentParser(
-        description="Executor Worker - Process planner output and generate patches"
-    )
+    parser = argparse.ArgumentParser(description="Executor Worker - Process planner output and generate patches")
+
+    parser.add_argument("--once", action="store_true", help="Process sessions once and exit")
+
+    parser.add_argument("--continuous", action="store_true", help="Run continuously (polling mode)")
+
+    parser.add_argument("--poll-interval", type=int, default=5, help="Polling interval in seconds (default: 5)")
 
     parser.add_argument(
-        "--once",
-        action="store_true",
-        help="Process sessions once and exit"
+        "--provider", choices=["local", "openai", "anthropic"], default="local", help="Model provider (default: local)"
     )
 
-    parser.add_argument(
-        "--continuous",
-        action="store_true",
-        help="Run continuously (polling mode)"
-    )
+    parser.add_argument("--dry-run", action="store_true", help="Don't update database, just simulate")
 
-    parser.add_argument(
-        "--poll-interval",
-        type=int,
-        default=5,
-        help="Polling interval in seconds (default: 5)"
-    )
-
-    parser.add_argument(
-        "--provider",
-        choices=["local", "openai", "anthropic"],
-        default="local",
-        help="Model provider (default: local)"
-    )
-
-    parser.add_argument(
-        "--dry-run",
-        action="store_true",
-        help="Don't update database, just simulate"
-    )
-
-    parser.add_argument(
-        "--workspace",
-        type=str,
-        help="Workspace directory for git sandboxes"
-    )
+    parser.add_argument("--workspace", type=str, help="Workspace directory for git sandboxes")
 
     args = parser.parse_args()
 
@@ -522,11 +477,7 @@ def main():
         parser.error("Must specify --once or --continuous")
 
     # Create worker
-    worker = ExecutorWorker(
-        provider=args.provider,
-        dry_run=args.dry_run,
-        workspace_dir=args.workspace
-    )
+    worker = ExecutorWorker(provider=args.provider, dry_run=args.dry_run, workspace_dir=args.workspace)
 
     # Run
     if args.once:

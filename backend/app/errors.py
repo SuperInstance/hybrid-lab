@@ -20,10 +20,7 @@ class RunNotFoundError(HybridLabError):
     """Raised when a run cannot be found."""
 
     def __init__(self, run_id: str):
-        super().__init__(
-            message=f"Run {run_id} not found",
-            details={"run_id": run_id}
-        )
+        super().__init__(message=f"Run {run_id} not found", details={"run_id": run_id})
 
 
 class RunNotCompletedError(HybridLabError):
@@ -32,7 +29,7 @@ class RunNotCompletedError(HybridLabError):
     def __init__(self, run_id: str, current_status: str):
         super().__init__(
             message=f"Run {run_id} is not completed. Current status: {current_status}",
-            details={"run_id": run_id, "status": current_status}
+            details={"run_id": run_id, "status": current_status},
         )
 
 
@@ -40,39 +37,28 @@ class CeleryUnavailableError(HybridLabError):
     """Raised when Celery workers are not available."""
 
     def __init__(self):
-        super().__init__(
-            message="Celery is not available. Please ensure Redis and Celery workers are running."
-        )
+        super().__init__(message="Celery is not available. Please ensure Redis and Celery workers are running.")
 
 
 class BudgetExceededError(HybridLabError):
     """Raised when budget limit is exceeded."""
 
     def __init__(self, message: str, spent: float, limit: float):
-        super().__init__(
-            message=message,
-            details={"spent": spent, "limit": limit}
-        )
+        super().__init__(message=message, details={"spent": spent, "limit": limit})
 
 
 class ValidationError(HybridLabError):
     """Raised when input validation fails."""
 
     def __init__(self, message: str, field: Optional[str] = None):
-        super().__init__(
-            message=message,
-            details={"field": field} if field else {}
-        )
+        super().__init__(message=message, details={"field": field} if field else {})
 
 
 class ExternalServiceError(HybridLabError):
     """Raised when external service call fails."""
 
     def __init__(self, service: str, message: str):
-        super().__init__(
-            message=f"{service} error: {message}",
-            details={"service": service}
-        )
+        super().__init__(message=f"{service} error: {message}", details={"service": service})
 
 
 class LLMProviderError(ExternalServiceError):

@@ -5,10 +5,8 @@ Tests the ModelAdapter's integration with routing policy, budget tracking,
 and sensitive data redaction.
 """
 
-import os
-import pytest
 from backend.app.model_adapter import ModelAdapter
-from backend.app.config import BudgetTracker, TaskType
+from backend.app.config import BudgetTracker
 
 
 class TestModelAdapterRedaction:
@@ -169,6 +167,7 @@ class TestModelAdapterRouting:
         # Reload settings to pick up environment changes
         import importlib
         from backend.app import config
+
         importlib.reload(config)
 
         adapter = ModelAdapter()
@@ -199,6 +198,7 @@ class TestModelAdapterRouting:
         # Reload settings to pick up environment changes
         import importlib
         from backend.app import config
+
         importlib.reload(config)
 
         adapter = ModelAdapter()
@@ -217,6 +217,7 @@ class TestModelAdapterRouting:
         # Reload settings to pick up environment changes
         import importlib
         from backend.app import config
+
         importlib.reload(config)
 
         adapter = ModelAdapter()
@@ -234,6 +235,7 @@ class TestModelAdapterRouting:
         # Reload settings to pick up environment changes
         import importlib
         from backend.app import config
+
         importlib.reload(config)
 
         # Explicitly request openai

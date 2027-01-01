@@ -77,9 +77,7 @@ Begin your plan:"""
 
 
 def render_planner_prompt_with_context(
-    session,
-    repo_snapshot: Dict[str, Any] = None,
-    failing_tests: list[str] = None
+    session, repo_snapshot: Dict[str, Any] = None, failing_tests: list[str] = None
 ) -> str:
     """
     Render planner prompt with additional context.
@@ -137,7 +135,7 @@ def render_patch_review_prompt(patch_content: str, plan_steps: list[str]) -> str
     prompt = f"""You are reviewing a code patch to ensure it aligns with the original plan.
 
 # Original Plan Steps
-{chr(10).join(f"{i+1}. {step}" for i, step in enumerate(plan_steps))}
+{chr(10).join(f"{i + 1}. {step}" for i, step in enumerate(plan_steps))}
 
 # Proposed Patch
 ```diff

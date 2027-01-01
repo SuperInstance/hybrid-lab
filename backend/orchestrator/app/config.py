@@ -14,8 +14,7 @@ class Settings(BaseSettings):
 
     # Database
     DATABASE_URL: str = os.getenv(
-        "DATABASE_URL",
-        "postgresql://orchestrator:orchestrator123@localhost:5432/orchestrator_db"
+        "DATABASE_URL", "postgresql://orchestrator:orchestrator123@localhost:5432/orchestrator_db"
     )
 
     # API
@@ -28,7 +27,7 @@ class Settings(BaseSettings):
         "http://localhost:3000",
         "http://localhost:8000",
         "http://127.0.0.1:3000",
-        "http://127.0.0.1:8000"
+        "http://127.0.0.1:8000",
     ]
 
     # Model Adapter

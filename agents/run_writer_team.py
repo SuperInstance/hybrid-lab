@@ -31,7 +31,8 @@ from pathlib import Path
 # Add parent directory to path for imports
 sys.path.insert(0, str(Path(__file__).parent.parent))
 
-from agents.autogen_adapter import run_writer_team
+# imports must follow the sys.path bootstrap above
+from agents.autogen_adapter import run_writer_team  # noqa: E402
 
 
 def main():
@@ -44,33 +45,16 @@ Examples:
   %(prog)s '{"topic": "space exploration"}'
   %(prog)s '{"topic": "AI", "num_facts": 5, "style": "sci-fi"}'
   echo '{"topic": "ocean"}' | %(prog)s
-        """
+        """,
     )
 
-    parser.add_argument(
-        "input",
-        nargs="?",
-        help="JSON input string or read from stdin if not provided",
-        default=None
-    )
+    parser.add_argument("input", nargs="?", help="JSON input string or read from stdin if not provided", default=None)
 
-    parser.add_argument(
-        "--pretty",
-        action="store_true",
-        help="Pretty-print the JSON output"
-    )
+    parser.add_argument("--pretty", action="store_true", help="Pretty-print the JSON output")
 
-    parser.add_argument(
-        "--logs-only",
-        action="store_true",
-        help="Output only the conversation logs"
-    )
+    parser.add_argument("--logs-only", action="store_true", help="Output only the conversation logs")
 
-    parser.add_argument(
-        "--draft-only",
-        action="store_true",
-        help="Output only the story draft"
-    )
+    parser.add_argument("--draft-only", action="store_true", help="Output only the story draft")
 
     args = parser.parse_args()
 
@@ -82,13 +66,10 @@ Examples:
         else:
             # Read from stdin
             if sys.stdin.isatty():
-                print("Error: No input provided. Provide JSON as argument or via stdin.",
-                      file=sys.stderr)
+                print("Error: No input provided. Provide JSON as argument or via stdin.", file=sys.stderr)
                 print("\nUsage examples:", file=sys.stderr)
-                print('  python agents/run_writer_team.py \'{"topic": "space"}\'',
-                      file=sys.stderr)
-                print('  echo \'{"topic": "AI"}\' | python agents/run_writer_team.py',
-                      file=sys.stderr)
+                print('  python agents/run_writer_team.py \'{"topic": "space"}\'', file=sys.stderr)
+                print('  echo \'{"topic": "AI"}\' | python agents/run_writer_team.py', file=sys.stderr)
                 sys.exit(1)
 
             input_text = sys.stdin.read().strip()

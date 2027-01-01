@@ -8,6 +8,7 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
+from unittest.mock import AsyncMock, patch
 from app.main import app
 from app.db import get_db
 from app.models import Base
@@ -33,6 +34,22 @@ def override_get_db():
 app.dependency_overrides[get_db] = override_get_db
 
 client = TestClient(app)
+
+
+@pytest.fixture(autouse=True)
+def no_background_planner():
+    """Keep the planner background task out of these API tests.
+
+    The approve endpoint enqueues the planner as a FastAPI BackgroundTask,
+    and TestClient runs background tasks synchronously before the request
+    returns.  Left running, the planner advances the session past
+    "approved" (to "completed") before the test can observe the approval
+    step, so the assertion depended on whether the planner happened to
+    finish first.  The planner itself is covered by the orchestrator
+    integration job.
+    """
+    with patch("app.main.run_planner_for_session", new=AsyncMock()):
+        yield
 
 
 @pytest.fixture(autouse=True)
@@ -73,10 +90,7 @@ class TestActionEndpoint:
 
     def test_create_action_minimal(self):
         """Test creating an action with minimal required fields."""
-        response = client.post(
-            "/action",
-            json={"title": "Test task"}
-        )
+        response = client.post("/action", json={"title": "Test task"})
 
         assert response.status_code == 201
         data = response.json()
@@ -94,8 +108,8 @@ class TestActionEndpoint:
                 "description": "This is a detailed description",
                 "model_hint": "claude",
                 "allowed_files": ["file1.py", "file2.py"],
-                "max_patch_size": 50.0
-            }
+                "max_patch_size": 50.0,
+            },
         )
 
         assert response.status_code == 201
@@ -106,10 +120,7 @@ class TestActionEndpoint:
 
     def test_create_action_empty_title(self):
         """Test that empty title is rejected."""
-        response = client.post(
-            "/action",
-            json={"title": ""}
-        )
+        response = client.post("/action", json={"title": ""})
 
         assert response.status_code == 422  # Validation error
 
@@ -120,10 +131,7 @@ class TestGetSessionEndpoint:
     def test_get_session_success(self):
         """Test getting an existing session."""
         # First create a session
-        create_response = client.post(
-            "/action",
-            json={"title": "Test session"}
-        )
+        create_response = client.post("/action", json={"title": "Test session"})
 
         session_id = create_response.json()["session_id"]
 
@@ -159,18 +167,12 @@ class TestApproveEndpoint:
     def test_approve_session_success(self):
         """Test approving a session."""
         # Create session
-        create_response = client.post(
-            "/action",
-            json={"title": "Test approval"}
-        )
+        create_response = client.post("/action", json={"title": "Test approval"})
 
         session_id = create_response.json()["session_id"]
 
         # Approve it
-        response = client.post(
-            f"/session/{session_id}/approve",
-            json={"approved_by": "test_user"}
-        )
+        response = client.post(f"/session/{session_id}/approve", json={"approved_by": "test_user"})
 
         assert response.status_code == 200
         data = response.json()
@@ -186,10 +188,7 @@ class TestApproveEndpoint:
     def test_approve_nonexistent_session(self):
         """Test approving a non-existent session."""
         fake_uuid = "00000000-0000-0000-0000-000000000000"
-        response = client.post(
-            f"/session/{fake_uuid}/approve",
-            json={"approved_by": "test_user"}
-        )
+        response = client.post(f"/session/{fake_uuid}/approve", json={"approved_by": "test_user"})
 
         assert response.status_code == 404
 
@@ -200,20 +199,13 @@ class TestEmitEventEndpoint:
     def test_emit_log_event(self):
         """Test emitting a log event."""
         # Create session
-        create_response = client.post(
-            "/action",
-            json={"title": "Test events"}
-        )
+        create_response = client.post("/action", json={"title": "Test events"})
 
         session_id = create_response.json()["session_id"]
 
         # Emit log event
         response = client.post(
-            f"/session/{session_id}/emit-event",
-            params={
-                "event_type": "log",
-                "message": "Test log message"
-            }
+            f"/session/{session_id}/emit-event", params={"event_type": "log", "message": "Test log message"}
         )
 
         assert response.status_code == 200
@@ -229,11 +221,7 @@ class TestIntegrationFlow:
         # Step 1: Create action
         create_response = client.post(
             "/action",
-            json={
-                "title": "Integration test task",
-                "description": "Complete flow test",
-                "model_hint": "local"
-            }
+            json={"title": "Integration test task", "description": "Complete flow test", "model_hint": "local"},
         )
 
         assert create_response.status_code == 201
@@ -248,10 +236,7 @@ class TestIntegrationFlow:
         assert session_data["approved"] is False
 
         # Step 3: Approve session
-        approve_response = client.post(
-            f"/session/{session_id}/approve",
-            json={"approved_by": "integration_test"}
-        )
+        approve_response = client.post(f"/session/{session_id}/approve", json={"approved_by": "integration_test"})
 
         assert approve_response.status_code == 200
 

@@ -71,11 +71,7 @@ class TestRunWriterTeamFunction:
 
     def test_all_custom_parameters(self):
         """Test with all parameters customized."""
-        result = run_writer_team({
-            "topic": "time travel",
-            "num_facts": 4,
-            "style": "mysterious"
-        })
+        result = run_writer_team({"topic": "time travel", "num_facts": 4, "style": "mysterious"})
 
         assert result["metadata"]["topic"] == "time travel"
         assert result["metadata"]["num_facts"] == 4
@@ -133,11 +129,7 @@ class TestRunWriterTeamCLI:
         """Test CLI with basic JSON input."""
         input_json = '{"topic": "testing"}'
 
-        result = subprocess.run(
-            ["python", self.CLI_PATH, input_json],
-            capture_output=True,
-            text=True
-        )
+        result = subprocess.run(["python", self.CLI_PATH, input_json], capture_output=True, text=True)
 
         assert result.returncode == 0
         output = json.loads(result.stdout)
@@ -152,12 +144,7 @@ class TestRunWriterTeamCLI:
         """Test CLI with JSON from stdin."""
         input_json = '{"topic": "stdin test"}'
 
-        result = subprocess.run(
-            ["python", self.CLI_PATH],
-            input=input_json,
-            capture_output=True,
-            text=True
-        )
+        result = subprocess.run(["python", self.CLI_PATH], input=input_json, capture_output=True, text=True)
 
         assert result.returncode == 0
         output = json.loads(result.stdout)
@@ -167,11 +154,7 @@ class TestRunWriterTeamCLI:
         """Test CLI with --pretty flag."""
         input_json = '{"topic": "pretty"}'
 
-        result = subprocess.run(
-            ["python", self.CLI_PATH, input_json, "--pretty"],
-            capture_output=True,
-            text=True
-        )
+        result = subprocess.run(["python", self.CLI_PATH, input_json, "--pretty"], capture_output=True, text=True)
 
         assert result.returncode == 0
 
@@ -187,11 +170,7 @@ class TestRunWriterTeamCLI:
         """Test CLI with --logs-only flag."""
         input_json = '{"topic": "logs"}'
 
-        result = subprocess.run(
-            ["python", self.CLI_PATH, input_json, "--logs-only"],
-            capture_output=True,
-            text=True
-        )
+        result = subprocess.run(["python", self.CLI_PATH, input_json, "--logs-only"], capture_output=True, text=True)
 
         assert result.returncode == 0
 
@@ -206,11 +185,7 @@ class TestRunWriterTeamCLI:
         """Test CLI with --draft-only flag."""
         input_json = '{"topic": "draft"}'
 
-        result = subprocess.run(
-            ["python", self.CLI_PATH, input_json, "--draft-only"],
-            capture_output=True,
-            text=True
-        )
+        result = subprocess.run(["python", self.CLI_PATH, input_json, "--draft-only"], capture_output=True, text=True)
 
         assert result.returncode == 0
 
@@ -225,11 +200,7 @@ class TestRunWriterTeamCLI:
         """Test CLI with invalid JSON input."""
         invalid_json = '{"topic": invalid}'
 
-        result = subprocess.run(
-            ["python", self.CLI_PATH, invalid_json],
-            capture_output=True,
-            text=True
-        )
+        result = subprocess.run(["python", self.CLI_PATH, invalid_json], capture_output=True, text=True)
 
         assert result.returncode != 0
         assert "Invalid JSON" in result.stderr
@@ -238,22 +209,14 @@ class TestRunWriterTeamCLI:
         """Test CLI with JSON that's not a dictionary."""
         array_json = '["not", "a", "dict"]'
 
-        result = subprocess.run(
-            ["python", self.CLI_PATH, array_json],
-            capture_output=True,
-            text=True
-        )
+        result = subprocess.run(["python", self.CLI_PATH, array_json], capture_output=True, text=True)
 
         assert result.returncode != 0
         assert "must be a JSON object" in result.stderr
 
     def test_cli_empty_input(self):
         """Test CLI with empty JSON object (uses defaults)."""
-        result = subprocess.run(
-            ["python", self.CLI_PATH, "{}"],
-            capture_output=True,
-            text=True
-        )
+        result = subprocess.run(["python", self.CLI_PATH, "{}"], capture_output=True, text=True)
 
         assert result.returncode == 0
         output = json.loads(result.stdout)
@@ -264,17 +227,9 @@ class TestRunWriterTeamCLI:
 
     def test_cli_with_all_parameters(self):
         """Test CLI with all custom parameters."""
-        input_json = json.dumps({
-            "topic": "cli test",
-            "num_facts": 5,
-            "style": "dramatic"
-        })
+        input_json = json.dumps({"topic": "cli test", "num_facts": 5, "style": "dramatic"})
 
-        result = subprocess.run(
-            ["python", self.CLI_PATH, input_json],
-            capture_output=True,
-            text=True
-        )
+        result = subprocess.run(["python", self.CLI_PATH, input_json], capture_output=True, text=True)
 
         assert result.returncode == 0
         output = json.loads(result.stdout)
@@ -288,11 +243,7 @@ class TestRunWriterTeamCLI:
         """Test that default CLI output is valid JSON."""
         input_json = '{"topic": "validation"}'
 
-        result = subprocess.run(
-            ["python", self.CLI_PATH, input_json],
-            capture_output=True,
-            text=True
-        )
+        result = subprocess.run(["python", self.CLI_PATH, input_json], capture_output=True, text=True)
 
         assert result.returncode == 0
 
@@ -306,11 +257,7 @@ class TestIntegration:
 
     def test_end_to_end_workflow(self):
         """Test complete workflow from input to output."""
-        task_input = {
-            "topic": "artificial intelligence",
-            "num_facts": 4,
-            "style": "futuristic"
-        }
+        task_input = {"topic": "artificial intelligence", "num_facts": 4, "style": "futuristic"}
 
         result = run_writer_team(task_input)
 
@@ -329,9 +276,7 @@ class TestIntegration:
 
         # Call via CLI
         cli_result = subprocess.run(
-            ["python", "agents/run_writer_team.py", json.dumps(task_input)],
-            capture_output=True,
-            text=True
+            ["python", "agents/run_writer_team.py", json.dumps(task_input)], capture_output=True, text=True
         )
 
         cli_output = json.loads(cli_result.stdout)

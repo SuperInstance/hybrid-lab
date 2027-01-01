@@ -12,14 +12,10 @@ Supported approaches:
 """
 
 import asyncio
-from typing import Any, AsyncGenerator, Optional
+from typing import AsyncGenerator, Optional
 
 
-async def generate_local(
-    prompt: str,
-    model_hint: Optional[str] = None,
-    **kwargs
-) -> str:
+async def generate_local(prompt: str, model_hint: Optional[str] = None, **kwargs) -> str:
     """
     Generate text using a local model.
 
@@ -70,11 +66,7 @@ async def generate_local(
     return f"[Local Model Response] You said: '{prompt}' (This is a stub. Implement local model inference here.)"
 
 
-async def stream_local(
-    prompt: str,
-    model_hint: Optional[str] = None,
-    **kwargs
-) -> AsyncGenerator[str, None]:
+async def stream_local(prompt: str, model_hint: Optional[str] = None, **kwargs) -> AsyncGenerator[str, None]:
     """
     Stream text generation using a local model.
 

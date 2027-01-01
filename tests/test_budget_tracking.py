@@ -5,7 +5,6 @@ Tests the budget management system that prevents cost overruns
 by tracking per-run and monthly budgets.
 """
 
-import pytest
 from backend.app.config import BudgetTracker
 
 

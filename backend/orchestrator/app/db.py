@@ -2,7 +2,7 @@
 Database connection and session management.
 """
 
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, text
 from sqlalchemy.orm import sessionmaker, Session as DBSession
 from sqlalchemy.pool import NullPool
 from contextlib import contextmanager
@@ -11,11 +11,7 @@ from app.models import Base
 
 # Create engine
 # Use NullPool for serverless/testing, switch to QueuePool for production
-engine = create_engine(
-    settings.DATABASE_URL,
-    poolclass=NullPool,
-    echo=False  # Set to True for SQL debug logging
-)
+engine = create_engine(settings.DATABASE_URL, poolclass=NullPool, echo=False)  # Set to True for SQL debug logging
 
 # Create session factory
 SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
@@ -75,7 +71,10 @@ def check_db_connection() -> bool:
     """
     try:
         with engine.connect() as conn:
-            conn.execute("SELECT 1")
+            # SQLAlchemy 2.0 no longer accepts a bare string as an
+            # executable statement: it raises
+            # "ObjectNotExecutableError: Not an executable object: 'SELECT 1'".
+            conn.execute(text("SELECT 1"))
         return True
     except Exception as e:
         print(f"Database connection failed: {e}")

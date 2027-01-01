@@ -4,7 +4,6 @@ Tests for agents.utils module.
 Tests the shared utility functions used across agent implementations.
 """
 
-import pytest
 from agents.utils import (
     extract_task_parameters,
     create_log_entry,
@@ -27,20 +26,16 @@ class TestExtractTaskParameters:
 
     def test_partial_parameters(self):
         """Test extraction with some custom values."""
-        topic, num_facts, style = extract_task_parameters({
-            "topic": "AI safety"
-        })
+        topic, num_facts, style = extract_task_parameters({"topic": "AI safety"})
         assert topic == "AI safety"
         assert num_facts == 3
         assert style == "creative"
 
     def test_all_custom_parameters(self):
         """Test extraction with all custom values."""
-        topic, num_facts, style = extract_task_parameters({
-            "topic": "quantum computing",
-            "num_facts": 7,
-            "style": "technical"
-        })
+        topic, num_facts, style = extract_task_parameters(
+            {"topic": "quantum computing", "num_facts": 7, "style": "technical"}
+        )
         assert topic == "quantum computing"
         assert num_facts == 7
         assert style == "technical"
@@ -48,10 +43,7 @@ class TestExtractTaskParameters:
     def test_custom_defaults(self):
         """Test extraction with custom default values."""
         topic, num_facts, style = extract_task_parameters(
-            {},
-            default_topic="biology",
-            default_num_facts=5,
-            default_style="academic"
+            {}, default_topic="biology", default_num_facts=5, default_style="academic"
         )
         assert topic == "biology"
         assert num_facts == 5
@@ -124,11 +116,7 @@ class TestBuildStoryDraft:
 
     def test_basic_draft(self):
         """Test building basic story draft."""
-        facts = [
-            "Fact 1: AI is powerful.",
-            "Fact 2: AI is evolving.",
-            "Fact 3: AI is important."
-        ]
+        facts = ["Fact 1: AI is powerful.", "Fact 2: AI is evolving.", "Fact 3: AI is important."]
         draft = build_story_draft("AI", facts, "creative")
 
         # Note: .title() converts "AI" to "Ai"
@@ -149,9 +137,7 @@ class TestBuildStoryDraft:
 
     def test_many_facts_draft(self):
         """Test draft with many facts."""
-        facts = [
-            f"Fact {i}: Detail {i}" for i in range(1, 6)
-        ]
+        facts = [f"Fact {i}: Detail {i}" for i in range(1, 6)]
         draft = build_story_draft("technology", facts, "informative")
 
         assert "# A Story About Technology" in draft
@@ -189,13 +175,7 @@ class TestBuildExecutionMetadata:
 
     def test_custom_metadata(self):
         """Test building metadata with custom values."""
-        metadata = build_execution_metadata(
-            "blockchain",
-            3,
-            "technical",
-            agent_count=4,
-            status="processing"
-        )
+        metadata = build_execution_metadata("blockchain", 3, "technical", agent_count=4, status="processing")
 
         assert metadata["topic"] == "blockchain"
         assert metadata["num_facts"] == 3
@@ -238,11 +218,7 @@ class TestIntegrationScenarios:
     def test_complete_workflow(self):
         """Test complete workflow using all utilities."""
         # Extract parameters
-        task_input = {
-            "topic": "machine learning",
-            "num_facts": 4,
-            "style": "educational"
-        }
+        task_input = {"topic": "machine learning", "num_facts": 4, "style": "educational"}
         topic, num_facts, style = extract_task_parameters(task_input)
 
         # Create logs

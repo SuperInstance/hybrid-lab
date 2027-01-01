@@ -8,6 +8,12 @@ on:
       - master
       - develop
 
+
+# The organisation default token is read-only.
+# These are the scopes this workflow actually uses.
+permissions:
+  contents: read
+  issues: write
 jobs:
   check-autogen-approval:
     name: Require Human Approval for Autogen PRs

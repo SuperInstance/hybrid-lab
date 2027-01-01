@@ -20,12 +20,14 @@ import httpx
 import websockets
 from datetime import datetime
 
-
 API_BASE_URL = "http://localhost:8000"
 WS_BASE_URL = "ws://localhost:8000"
 
 
-async def test_executor_flow():
+# Standalone end-to-end scenario script, not a unit test: its branch
+# count is the number of steps in the scenario, and pytest does not
+# collect it (it lives outside a tests/ directory).
+async def test_executor_flow():  # noqa: C901
     """Run the complete executor flow test."""
 
     print("=" * 70)
@@ -45,8 +47,8 @@ async def test_executor_flow():
                 "description": "Implement a calculator.py with add, subtract, multiply, divide functions and corresponding tests",
                 "model_hint": "local",
                 "allowed_files": ["*.py"],
-                "max_patch_size": 50.0
-            }
+                "max_patch_size": 50.0,
+            },
         )
 
         if response.status_code != 201:
@@ -77,15 +79,14 @@ async def test_executor_flow():
 
         async with httpx.AsyncClient() as client:
             response = await client.post(
-                f"{API_BASE_URL}/session/{session_id}/approve",
-                json={"approved_by": "test_user"}
+                f"{API_BASE_URL}/session/{session_id}/approve", json={"approved_by": "test_user"}
             )
 
             if response.status_code != 200:
                 print(f"❌ Failed to approve: {response.status_code}")
                 return
 
-            print(f"✓ Session approved")
+            print("✓ Session approved")
             print()
 
         # Step 4: Watch planner complete
@@ -104,11 +105,9 @@ async def test_executor_flow():
                 if event_type == "connected":
                     print(f"[{timestamp}] 🔗 {msg}")
                 elif event_type == "status":
-                    status_icon = {
-                        "processing": "⚙️",
-                        "completed": "✅",
-                        "failed": "❌"
-                    }.get(event.get("status", ""), "📊")
+                    status_icon = {"processing": "⚙️", "completed": "✅", "failed": "❌"}.get(
+                        event.get("status", ""), "📊"
+                    )
                     print(f"[{timestamp}] {status_icon}  Status: {event.get('status', '')} - {msg}")
 
                     if event.get("status") == "completed" and "[Planner]" in str(msg):
@@ -129,7 +128,7 @@ async def test_executor_flow():
             print("❌ Planner did not complete successfully")
             return
 
-        print(f"✓ Planner completed")
+        print("✓ Planner completed")
         print()
 
         # Step 5: Trigger executor
@@ -137,24 +136,19 @@ async def test_executor_flow():
         print("-" * 70)
 
         async with httpx.AsyncClient() as client:
-            response = await client.post(
-                f"{API_BASE_URL}/session/{session_id}/execute"
-            )
+            response = await client.post(f"{API_BASE_URL}/session/{session_id}/execute")
 
             if response.status_code != 200:
                 print(f"❌ Failed to execute: {response.status_code}")
                 print(response.text)
                 return
 
-            print(f"✓ Executor triggered")
+            print("✓ Executor triggered")
             print()
 
         # Step 6: Watch executor complete
         print("Step 6: Streaming executor events...")
         print("-" * 70)
-
-        executor_completed = False
-        executor_status = None
 
         try:
             async for message in websocket:
@@ -164,29 +158,26 @@ async def test_executor_flow():
                 msg = event.get("message", event.get("status", ""))
 
                 if event_type == "status":
-                    status_icon = {
-                        "processing": "⚙️",
-                        "completed": "✅",
-                        "failed": "❌"
-                    }.get(event.get("status", ""), "📊")
+                    status_icon = {"processing": "⚙️", "completed": "✅", "failed": "❌"}.get(
+                        event.get("status", ""), "📊"
+                    )
                     print(f"[{timestamp}] {status_icon}  Status: {event.get('status', '')} - {msg}")
 
                     if event.get("status") in ["completed", "failed"] and "[Executor]" in str(msg):
-                        executor_completed = True
-                        executor_status = event.get("status")
+                        event.get("status")
                         break
                 elif event_type == "log":
                     if "[Executor]" in msg:
                         print(f"[{timestamp}] 📝 {msg}")
 
                     if "[Executor] Execution complete!" in msg:
-                        executor_completed = True
+                        pass
 
         except websockets.exceptions.ConnectionClosed:
             print("\nWebSocket connection closed")
 
         print()
-        print(f"✓ Executor completed")
+        print("✓ Executor completed")
         print()
 
     # Step 7: Get final result
@@ -242,7 +233,7 @@ async def test_executor_flow():
                     print()
 
                 if executor_result.get("patches"):
-                    print(f"  Generated Files:")
+                    print("  Generated Files:")
                     for patch in executor_result["patches"][:5]:
                         file_path = patch.get("file_path", "unknown")
                         content_len = len(patch.get("content", ""))

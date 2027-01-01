@@ -193,12 +193,18 @@ class BudgetTracker:
         # Check run budget
         if self.run_limit is not None:
             if self.run_spent + estimated_cost > self.run_limit:
-                return False, f"Run budget exceeded (${self.run_spent:.4f} + ${estimated_cost:.4f} > ${self.run_limit:.4f})"
+                return (
+                    False,
+                    f"Run budget exceeded (${self.run_spent:.4f} + ${estimated_cost:.4f} > ${self.run_limit:.4f})",
+                )
 
         # Check monthly budget
         if self.monthly_limit is not None:
             if self.monthly_spent + estimated_cost > self.monthly_limit:
-                return False, f"Monthly budget exceeded (${self.monthly_spent:.4f} + ${estimated_cost:.4f} > ${self.monthly_limit:.4f})"
+                return (
+                    False,
+                    f"Monthly budget exceeded (${self.monthly_spent:.4f} + ${estimated_cost:.4f} > ${self.monthly_limit:.4f})",
+                )
 
         return True, "Budget check passed"
 

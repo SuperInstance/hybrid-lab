@@ -18,7 +18,7 @@ def create_session(
     model_hint: Optional[str] = "local",
     allowed_files: Optional[List[str]] = None,
     max_patch_size: Optional[float] = 100.0,
-    created_by: str = "user"
+    created_by: str = "user",
 ) -> Session:
     """
     Create a new session.
@@ -44,7 +44,7 @@ def create_session(
         max_patch_size=max_patch_size,
         status=SessionStatus.CREATED,
         created_by=created_by,
-        created_at=datetime.utcnow()
+        created_at=datetime.utcnow(),
     )
 
     db.add(session)
@@ -77,7 +77,7 @@ def update_session_status(
     session_id: str,
     status: SessionStatus,
     output_json: Optional[dict] = None,
-    actual_cost: Optional[float] = None
+    actual_cost: Optional[float] = None,
 ) -> Optional[Session]:
     """
     Update session status and optionally set output/cost.
@@ -118,11 +118,7 @@ def update_session_status(
     return session
 
 
-def approve_session(
-    db: DBSession,
-    session_id: str,
-    approved_by: str = "user"
-) -> Optional[Session]:
+def approve_session(db: DBSession, session_id: str, approved_by: str = "user") -> Optional[Session]:
     """
     Approve a session for execution.
 
@@ -152,10 +148,7 @@ def approve_session(
 
 
 def list_sessions(
-    db: DBSession,
-    limit: int = 100,
-    offset: int = 0,
-    status: Optional[SessionStatus] = None
+    db: DBSession, limit: int = 100, offset: int = 0, status: Optional[SessionStatus] = None
 ) -> List[Session]:
     """
     List sessions with optional filtering.

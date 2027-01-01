@@ -10,12 +10,10 @@ Tests the full enqueue → status flow including:
 """
 
 import pytest
-import time
 from unittest.mock import patch, MagicMock
 from fastapi.testclient import TestClient
 from backend.app.main import app
 from backend.app.run_store import run_store, RunStatus
-
 
 client = TestClient(app)
 
@@ -33,11 +31,7 @@ class TestRunStoreBasics:
 
     def test_create_run(self):
         """Test creating a run in the store."""
-        run_data = run_store.create_run(
-            run_id="test-run-1",
-            task_id="task-123",
-            input_data={"topic": "test"}
-        )
+        run_data = run_store.create_run(run_id="test-run-1", task_id="task-123", input_data={"topic": "test"})
 
         assert run_data["run_id"] == "test-run-1"
         assert run_data["task_id"] == "task-123"
@@ -61,11 +55,7 @@ class TestRunStoreBasics:
         """Test updating run status."""
         run_store.create_run("test-run-1", "task-123", {"topic": "test"})
 
-        success = run_store.update_run_status(
-            "test-run-1",
-            RunStatus.SUCCESS,
-            result={"draft": "test story"}
-        )
+        success = run_store.update_run_status("test-run-1", RunStatus.SUCCESS, result={"draft": "test story"})
 
         assert success is True
         run = run_store.get_run("test-run-1")
@@ -141,18 +131,15 @@ class TestListRunsEndpoint:
 class TestCreateRunEndpoint:
     """Test the POST /api/v1/runs endpoint."""
 
-    @patch('backend.app.main.CELERY_AVAILABLE', False)
+    @patch("backend.app.main.CELERY_AVAILABLE", False)
     def test_create_run_celery_unavailable(self):
         """Test creating a run when Celery is unavailable."""
-        response = client.post(
-            "/api/v1/runs",
-            json={"topic": "test"}
-        )
+        response = client.post("/api/v1/runs", json={"topic": "test"})
         assert response.status_code == 503
         assert "Celery is not available" in response.json()["detail"]
 
-    @patch('backend.app.main.CELERY_AVAILABLE', True)
-    @patch('backend.app.main.run_writer_team_task')
+    @patch("backend.app.main.CELERY_AVAILABLE", True)
+    @patch("backend.app.main.run_writer_team_task")
     def test_create_run_success(self, mock_task):
         """Test successfully creating a run."""
         # Mock the Celery task
@@ -160,10 +147,7 @@ class TestCreateRunEndpoint:
         mock_result.id = "task-abc123"
         mock_task.delay.return_value = mock_result
 
-        response = client.post(
-            "/api/v1/runs",
-            json={"topic": "space exploration", "num_facts": 5, "style": "sci-fi"}
-        )
+        response = client.post("/api/v1/runs", json={"topic": "space exploration", "num_facts": 5, "style": "sci-fi"})
 
         assert response.status_code == 200
         data = response.json()
@@ -180,36 +164,30 @@ class TestCreateRunEndpoint:
         assert call_args["num_facts"] == 5
         assert call_args["style"] == "sci-fi"
 
-    @patch('backend.app.main.CELERY_AVAILABLE', True)
-    @patch('backend.app.main.run_writer_team_task')
+    @patch("backend.app.main.CELERY_AVAILABLE", True)
+    @patch("backend.app.main.run_writer_team_task")
     def test_create_run_with_defaults(self, mock_task):
         """Test creating a run with default parameters."""
         mock_result = MagicMock()
         mock_result.id = "task-def456"
         mock_task.delay.return_value = mock_result
 
-        response = client.post(
-            "/api/v1/runs",
-            json={"topic": "AI"}
-        )
+        response = client.post("/api/v1/runs", json={"topic": "AI"})
 
         assert response.status_code == 200
         call_args = mock_task.delay.call_args[0][0]
         assert call_args["num_facts"] == 3  # default
         assert call_args["style"] == "creative"  # default
 
-    @patch('backend.app.main.CELERY_AVAILABLE', True)
-    @patch('backend.app.main.run_writer_team_task')
+    @patch("backend.app.main.CELERY_AVAILABLE", True)
+    @patch("backend.app.main.run_writer_team_task")
     def test_create_run_stores_metadata(self, mock_task):
         """Test that run metadata is stored."""
         mock_result = MagicMock()
         mock_result.id = "task-store123"
         mock_task.delay.return_value = mock_result
 
-        response = client.post(
-            "/api/v1/runs",
-            json={"topic": "test"}
-        )
+        response = client.post("/api/v1/runs", json={"topic": "test"})
 
         data = response.json()
         run_id = data["run_id"]
@@ -247,9 +225,7 @@ class TestGetRunStatusEndpoint:
         """Test getting status of a successful run."""
         run_store.create_run("run-success", "task-456", {"topic": "test"})
         run_store.update_run_status(
-            "run-success",
-            RunStatus.SUCCESS,
-            result={"draft": "test story", "facts": ["fact1", "fact2"]}
+            "run-success", RunStatus.SUCCESS, result={"draft": "test story", "facts": ["fact1", "fact2"]}
         )
 
         response = client.get("/api/v1/runs/run-success")
@@ -263,11 +239,7 @@ class TestGetRunStatusEndpoint:
     def test_get_run_status_failure(self):
         """Test getting status of a failed run."""
         run_store.create_run("run-fail", "task-789", {"topic": "test"})
-        run_store.update_run_status(
-            "run-fail",
-            RunStatus.FAILURE,
-            error="Task failed due to error"
-        )
+        run_store.update_run_status("run-fail", RunStatus.FAILURE, error="Task failed due to error")
 
         response = client.get("/api/v1/runs/run-fail")
         assert response.status_code == 200
@@ -300,7 +272,7 @@ class TestGetRunResultEndpoint:
             "draft": "A great story",
             "facts": ["fact1", "fact2"],
             "logs": ["log1", "log2"],
-            "metadata": {"status": "success"}
+            "metadata": {"status": "success"},
         }
         run_store.update_run_status("run-complete", RunStatus.SUCCESS, result=result)
 
@@ -366,8 +338,8 @@ class TestStatsEndpoint:
 class TestIntegrationFlow:
     """Integration tests for the complete enqueue → status flow."""
 
-    @patch('backend.app.main.CELERY_AVAILABLE', True)
-    @patch('backend.app.main.run_writer_team_task')
+    @patch("backend.app.main.CELERY_AVAILABLE", True)
+    @patch("backend.app.main.run_writer_team_task")
     def test_complete_flow_create_and_check(self, mock_task):
         """Test complete flow: create run → check status → get result."""
         # Step 1: Create run
@@ -375,10 +347,7 @@ class TestIntegrationFlow:
         mock_result.id = "task-integration"
         mock_task.delay.return_value = mock_result
 
-        create_response = client.post(
-            "/api/v1/runs",
-            json={"topic": "integration test", "num_facts": 3}
-        )
+        create_response = client.post("/api/v1/runs", json={"topic": "integration test", "num_facts": 3})
         assert create_response.status_code == 200
         run_id = create_response.json()["run_id"]
 
@@ -392,7 +361,7 @@ class TestIntegrationFlow:
             "draft": "Integration test story",
             "facts": ["fact1", "fact2", "fact3"],
             "logs": ["log1"],
-            "metadata": {"status": "success"}
+            "metadata": {"status": "success"},
         }
         run_store.update_run_status(run_id, RunStatus.SUCCESS, result=result)
 
@@ -408,8 +377,8 @@ class TestIntegrationFlow:
         assert result_data["draft"] == "Integration test story"
         assert len(result_data["facts"]) == 3
 
-    @patch('backend.app.main.CELERY_AVAILABLE', True)
-    @patch('backend.app.main.run_writer_team_task')
+    @patch("backend.app.main.CELERY_AVAILABLE", True)
+    @patch("backend.app.main.run_writer_team_task")
     def test_multiple_runs(self, mock_task):
         """Test creating and tracking multiple runs."""
         mock_result = MagicMock()
@@ -418,10 +387,7 @@ class TestIntegrationFlow:
 
         run_ids = []
         for i in range(3):
-            response = client.post(
-                "/api/v1/runs",
-                json={"topic": f"test{i}"}
-            )
+            response = client.post("/api/v1/runs", json={"topic": f"test{i}"})
             run_ids.append(response.json()["run_id"])
 
         # List all runs
@@ -441,6 +407,7 @@ class TestStreamEndpoint:
     def test_stream_run_not_found(self):
         """Test streaming for non-existent run."""
         import json
+
         response = client.get("/api/v1/runs/nonexistent/stream")
 
         assert response.status_code == 200
@@ -468,7 +435,7 @@ class TestStreamEndpoint:
             "draft": "Test story",
             "facts": ["fact1", "fact2"],
             "logs": ["log1", "log2"],
-            "metadata": {"status": "success"}
+            "metadata": {"status": "success"},
         }
         run_store.update_run_status("stream-run-1", RunStatus.SUCCESS, result=result)
 
@@ -495,7 +462,7 @@ class TestStreamEndpoint:
         assert len(result_events) > 0
         assert result_events[0]["data"]["draft"] == "Test story"
 
-    @patch('backend.app.main.asyncio.sleep')
+    @patch("backend.app.main.asyncio.sleep")
     def test_stream_run_pending(self, mock_sleep):
         """Test streaming returns events for pending run that completes."""
         import json
@@ -503,12 +470,11 @@ class TestStreamEndpoint:
         # Mock asyncio.sleep to return immediately
         async def instant_sleep(seconds):
             # Update run to success after first poll
-            run_store.update_run_status("stream-run-2", RunStatus.SUCCESS, result={
-                "draft": "Quick story",
-                "facts": ["fact"],
-                "logs": ["log"],
-                "metadata": {}
-            })
+            run_store.update_run_status(
+                "stream-run-2",
+                RunStatus.SUCCESS,
+                result={"draft": "Quick story", "facts": ["fact"], "logs": ["log"], "metadata": {}},
+            )
 
         mock_sleep.side_effect = instant_sleep
 

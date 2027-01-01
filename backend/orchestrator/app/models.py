@@ -5,8 +5,7 @@ SQLAlchemy database models for orchestrator sessions and events.
 import uuid
 from datetime import datetime
 from typing import Optional
-from sqlalchemy import Column, String, DateTime, Boolean, Text, Float, JSON, Enum as SQLEnum
-from sqlalchemy.dialects.postgresql import UUID
+from sqlalchemy import Column, String, DateTime, Boolean, Text, Float, JSON, Enum as SQLEnum, Uuid
 from sqlalchemy.ext.declarative import declarative_base
 import enum
 
@@ -15,6 +14,7 @@ Base = declarative_base()
 
 class SessionStatus(str, enum.Enum):
     """Session status enumeration."""
+
     CREATED = "created"
     PENDING = "pending"
     PROCESSING = "processing"
@@ -31,9 +31,10 @@ class Session(Base):
     A session tracks the lifecycle of an orchestrated task from creation
     to completion, including prompts, model outputs, costs, and provenance.
     """
+
     __tablename__ = "sessions"
 
-    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    id = Column(Uuid(), primary_key=True, default=uuid.uuid4)
     status = Column(SQLEnum(SessionStatus), default=SessionStatus.CREATED, nullable=False)
 
     # Task metadata
@@ -98,11 +99,13 @@ class Session(Base):
 
 
 # Pydantic request/response models
-from pydantic import BaseModel, Field
+# import must follow the model classes above
+from pydantic import BaseModel, Field  # noqa: E402
 
 
 class ActionRequest(BaseModel):
     """Request model for POST /action."""
+
     title: str = Field(..., min_length=1, max_length=500, description="Task title")
     description: Optional[str] = Field(None, description="Detailed task description")
     model_hint: Optional[str] = Field("local", description="Model to use (claude, gpt-4, local)")
@@ -112,6 +115,7 @@ class ActionRequest(BaseModel):
 
 class ActionResponse(BaseModel):
     """Response model for POST /action."""
+
     session_id: str = Field(..., description="Created session UUID")
     status: str = Field(..., description="Session status")
     message: str = Field(..., description="Success message")
@@ -119,6 +123,7 @@ class ActionResponse(BaseModel):
 
 class SessionResponse(BaseModel):
     """Response model for GET /session/{id}."""
+
     id: str
     status: str
     title: str
@@ -136,11 +141,13 @@ class SessionResponse(BaseModel):
 
 class ApproveRequest(BaseModel):
     """Request model for POST /session/{id}/approve."""
+
     approved_by: Optional[str] = Field("user", description="User who approved")
 
 
 class ApproveResponse(BaseModel):
     """Response model for POST /session/{id}/approve."""
+
     session_id: str
     status: str
     message: str
