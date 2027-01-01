@@ -8,10 +8,16 @@ on:
       - master
       - develop
 
+permissions:
+  contents: read
+
 jobs:
   check-autogen-approval:
     name: Require Human Approval for Autogen PRs
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read  # reads pull requests [github.rest.pulls.listReviews]
     if: startsWith(github.head_ref, 'autogen/')
 
     steps:
@@ -54,6 +60,9 @@ jobs:
   label-autogen-pr:
     name: Label Autogen PR
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      issues: write  # writes to issues [github.rest.issues.addLabels]
     if: startsWith(github.head_ref, 'autogen/')
 
     steps:
